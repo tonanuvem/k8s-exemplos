@@ -61,7 +61,7 @@ Então:
 metade das instâncias.** A redução de 9 para 8 só machuca quem insiste no
 `t2.large`. (RAM útil = total menos ~1,4 GiB de SO + kubelet + CNI, medido.)
 
-## Alocação em fases — nunca 8 rodando ao mesmo tempo
+## Alocação em fases — o uso normal nunca passa de 7
 
 Os cenários do item 3 não precisam coexistir. Separe em fases e o pico cai:
 
@@ -75,6 +75,63 @@ mesmo tipo dos ranks, senão não é comparável) + 1x `g6f.large` (controle GPU
 O nó de aplicação fica **fora** dos ranks de propósito: coletar métricas carrega
 o apiserver e o Prometheus justamente durante a medição, e num rank isso
 contaminaria o resultado.
+
+As fases A e B são o uso normal e nunca passam de 7 instâncias. A **Fase C**,
+abaixo, é a exceção deliberada: vai a 9 e troca o cluster k8s pelos 8 ranks.
+
+## Fase C — cenário extremo: 8 ranks (2³)
+
+O `distributed-llama` em 2³ é o dado mais interessante do projeto: é a curva de
+escala do tensor parallelism em 1 → 2 → 4 → **8** ranks, que responde se a
+parede de rede medida (285 Mbit/s pod-a-pod) morde conforme os ranks crescem.
+Mas exige 8 nós de inferência, e o orçamento normal não tem.
+
+**O que 8 ranks compram de fato** (capacidade útil: 5x `r5.large` = 76,8 GB,
+8x = 122,8 GB):
+
+| Modelo | Q4 | 5 ranks | 8 ranks |
+| :--- | :--- | :--- | :--- |
+| `gpt-oss-120b` | 63,4 GB | cabe, ~13 GB livres | cabe, ~59 GB livres |
+| `Mistral-Small-4-119B` | 73,8 GB (69,5 em Q4_K_S) | **no limite**, ~3 GB para KV | confortável |
+| `Devstral-2-123B` | 74,9 GB (71,2 em Q4_K_S) | **no limite**, ~2 GB para KV | confortável |
+| `GLM-5.3-Flash` e acima | ≥ 199,7 GB | não | **não** |
+
+Ou seja: **8 ranks não desbloqueiam nenhuma família nova** — tudo o que existe
+em GGUF abaixo de 122,8 GB também cabe em 5 ranks, em `Q4_K_S`. O que eles
+compram é (a) a margem de KV cache que torna os 120B usáveis em contexto de
+4.096 tokens, e (b) o ponto 2³ da curva de TP.
+
+### Como NÃO fazer: destruir a VM do code-server
+
+Tentador, porque libera a nona instância. Mas essa VM guarda, **só nela**:
+
+- `~/environment/config/shift/terraform.tfstate` (33 KB, **sem backend remoto**) —
+  perdê-lo deixa os nós órfãos: não há mais `terraform destroy`, e um `apply`
+  posterior tentaria recriar tudo, justamente o caminho para estourar o limite
+  de 9 com a punição silenciosa;
+- `~/environment/labsuser.pem`, a chave de acesso a todos os nós.
+
+E mesmo resolvendo isso, sobram dois problemas: com os 8 workers todos virando
+ranks, **o plano de aplicação (n8n, LangGraph, Prometheus) fica sem casa** — e
+colocá-lo num rank contamina a medição, que é o que este plano evita o tempo
+todo — e não resta host de orquestração para rodar terraform e ansible.
+
+### Como fazer: derrubar o Kubernetes, não o code-server
+
+**O teste de 8 ranks não precisa de Kubernetes.** O `distributed-llama` é um
+binário raiz conversando com binários worker sobre TCP; o cluster k8s é
+andaime para a camada n8n/LangGraph, não para medir a engine. Então:
+
+1. `terraform destroy` do cluster (libera master + 3 workers);
+2. subir **8x `r5.large`** cruas na mesma AZ, com o `dllama` direto via SSH;
+3. 8 + code-server = **9 instâncias, 18 de 32 vCPU** — o state, a chave e o host
+   de orquestração continuam de pé;
+4. rodar a curva 1 → 2 → 4 → 8 ranks no mesmo modelo, medindo `TTFT` e `TPS`;
+5. destruir as 8 e reconstruir o cluster k8s para as fases A e B.
+
+Mesmo 2³, sem perder nada. **Pré-requisito inegociável:** antes de qualquer
+destroy, copiar `terraform.tfstate` e `labsuser.pem` para fora da VM (34 KB no
+total) — ou, melhor, migrar o state para um bucket S3 com o `LabInstanceProfile`.
 
 > **A verificar:** instância **parada** conta para o limite de 9? O texto diz
 > "no more than nine (9) instances (of any size) in a Region **at once**",
