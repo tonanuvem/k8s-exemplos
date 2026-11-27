@@ -276,11 +276,12 @@ responde "qual engine de CPU é melhor" sem nunca responder "CPU valia a pena?".
   **`ami-08cd9f6cf45ce3c86`** ("Deep Learning OSS Nvidia Driver AMI GPU PyTorch
   2.12, Amazon Linux 2023"): raiz de 25 GB (bem abaixo do teto de 100 GB), mesma
   família de SO do cluster, driver NVIDIA e CUDA já prontos.
-- **Restrição de AZ — esta é real.** `g6f.large` **não é ofertado em
-  `us-east-1f`**, que é onde a subnet do cluster está. Só em `1a`, `1b`, `1c` e
-  `1d`. Como é um baseline de um nó só, sem tráfego distribuído, rodar em outra
-  AZ não prejudica a medição — mas exige **subnet própria**, fora do terraform do
-  cluster. A VM do code-server já está em `us-east-1a`, que oferta o tipo.
+- **AZ: resolvido ao fixar a subnet.** `g6f.large` não é ofertado em
+  `us-east-1f` — que é onde o cluster do `shift` caiu por sorte — mas é em
+  `1a`, `1b`, `1c` e `1d`, e essas quatro ofertam **todos** os tipos do plano.
+  Por isso o `config@genai` fixa a subnet em `us-east-1a`: o nó de GPU pode
+  ficar na **mesma subnet**, sem tráfego entre AZs. (Deixar a AZ em branco
+  ainda permitiria cair em `us-east-1e`, que só oferta `t2.large`.)
 - **Recomendação: rodar este nó fora do Kubernetes**, via SSH. Evita device
   plugin, evita cluster cross-AZ, e a DLAMI já traz tudo instalado.
 - **Onde entra nos entregáveis:** uma coluna de referência na Matriz de Decisão
