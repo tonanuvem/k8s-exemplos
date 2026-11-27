@@ -1,0 +1,76 @@
+# MOTOR DE INFERENCIA -- llama.cpp llama-server, OpenAI-compatible.
+#
+# Nesta fase o objetivo e validar a ESTRUTURA, nao medir desempenho: roda em
+# 1 no (node5) com um modelo minusculo (Qwen2.5-0.5B, ~400 MB em Q4_K_M) so
+# para a cadeia n8n -> LangGraph -> motor produzir tokens de verdade.
+#
+# A inferencia distribuida da fase A (4 ranks com rpc-server em node1..node4)
+# entra depois e substitui este Deployment mantendo o MESMO Service, porque o
+# llama-server ja e OpenAI-compatible: a camada de cima nao muda.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: motor
+  namespace: llm
+  labels: { app: motor }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: motor }
+  template:
+    metadata:
+      labels: { app: motor }
+    spec:
+      # Fixado no node5: e onde esta o disco de 80 GB com os pesos.
+      nodeSelector:
+        kubernetes.io/hostname: node5
+      containers:
+        - name: llama-server
+          # Digest fixo: a tag :server e movel e trocaria o binario sem aviso.
+          image: ghcr.io/ggml-org/llama.cpp:server@sha256:535b0b2eb8e184668698ebe8204f86ed5e57825965fc5b81b9992c556822e6b9
+          # Entrypoint da imagem e /app/llama-server; host e porta ja vem por
+          # env (LLAMA_ARG_HOST=0.0.0.0, LLAMA_ARG_PORT=8080).
+          args:
+            - "-hf"
+            - "Qwen/Qwen2.5-0.5B-Instruct-GGUF:Q4_K_M"
+            - "--alias"
+            - "qwen2.5-0.5b"
+            - "-c"
+            - "4096"
+            - "-t"
+            - "2"
+          env:
+            # Cache do download no disco grande, nao no disco raiz de 40 GB.
+            - name: HF_HOME
+              value: /models/hf
+          ports:
+            - { name: http, containerPort: 8080 }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            # O primeiro start baixa o GGUF: da folga antes de desistir.
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            failureThreshold: 30
+          resources:
+            requests: { cpu: 500m, memory: 1Gi }
+            limits:   { memory: 3Gi }
+          volumeMounts:
+            - { name: models, mountPath: /models }
+      volumes:
+        # hostPath e nao PVC de proposito: o local-path-provisioner grava em
+        # /opt/local-path-provisioner, que fica no disco RAIZ de 40 GB -- um
+        # PVC aqui NAO usaria os 80 GB de /models. Como o pod ja esta preso ao
+        # node5, hostPath nao perde portabilidade nenhuma na pratica.
+        - name: models
+          hostPath: { path: /models, type: Directory }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: motor
+  namespace: llm
+spec:
+  selector: { app: motor }
+  ports:
+    - { name: http, port: 8080, targetPort: http }

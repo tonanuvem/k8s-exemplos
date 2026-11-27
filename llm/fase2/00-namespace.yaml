@@ -1,0 +1,13 @@
+# Camada de aplicacao do plano LLM: n8n (processos) + LangGraph (logica de IA)
+# + um motor OpenAI-compatible. Tudo fixado no node5.
+#
+# Por que node5: e o no de aplicacao do plano, de proposito FORA dos 4 ranks
+# de inferencia (node1..node4). Coletar metricas e orquestrar carrega o
+# apiserver justamente durante a medicao, e num rank isso contaminaria o
+# resultado. O node5 tambem e onde esta o volume de 80 GB (/models).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: llm
+  labels:
+    app.kubernetes.io/part-of: llm-fase2

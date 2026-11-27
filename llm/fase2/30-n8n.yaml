@@ -1,0 +1,80 @@
+# CAMADA DE PROCESSOS -- n8n.
+#
+# Papel que o plano da a esta camada: gatilhos, roteamento de alto nivel,
+# human-in-the-loop, relatorios executivos e o "diagrama vivo" -- o canvas em
+# que a documentacao e o proprio sistema rodando.
+#
+# Dentro do cluster o n8n alcanca as duas camadas de baixo pelo nome do
+# Service: http://langgraph:8000/run (logica complexa) ou direto no
+# http://motor:8080/v1 (chamada simples, via no de AI Agent / HTTP Request).
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: n8n
+  namespace: llm
+  labels: { app: n8n }
+spec:
+  replicas: 1
+  # O n8n guarda estado em SQLite num hostPath: duas replicas corromperiam o
+  # arquivo, e um rolling update sobrepoe pods. Recreate evita as duas coisas.
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: n8n }
+  template:
+    metadata:
+      labels: { app: n8n }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node5
+      initContainers:
+        # A imagem do n8n roda como uid 1000 (usuario "node") e /models e de
+        # root. Sem este chown o n8n sobe e morre sem conseguir gravar.
+        - name: permissao
+          image: busybox:1.37
+          command: ["sh", "-c", "mkdir -p /models/n8n && chown -R 1000:1000 /models/n8n"]
+          volumeMounts:
+            - { name: models, mountPath: /models }
+      containers:
+        - name: n8n
+          image: n8nio/n8n:2.50.3
+          env:
+            - { name: N8N_PORT, value: "5678" }
+            - { name: N8N_LISTEN_ADDRESS, value: "0.0.0.0" }
+            # Acesso por IP/NodePort e HTTP puro; com cookie seguro o login
+            # do n8n simplesmente nao conclui.
+            - { name: N8N_SECURE_COOKIE, value: "false" }
+            - { name: GENERIC_TIMEZONE, value: "America/Sao_Paulo" }
+            # Estado (SQLite, credenciais, workflows) no disco de 80 GB.
+            - { name: N8N_USER_FOLDER, value: "/models/n8n" }
+            # Inferencia em CPU distribuida e lenta: o default de 5 min
+            # derrubaria execucao legitima de modelo grande.
+            - { name: EXECUTIONS_TIMEOUT, value: "3600" }
+          ports:
+            - { name: http, containerPort: 5678 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            failureThreshold: 20
+          resources:
+            requests: { cpu: 100m, memory: 512Mi }
+            limits:   { memory: 2Gi }
+          volumeMounts:
+            - { name: models, mountPath: /models }
+      volumes:
+        - name: models
+          hostPath: { path: /models, type: Directory }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: n8n
+  namespace: llm
+spec:
+  # NodePort porque o lab nao tem LoadBalancer: o acesso e pelo IP publico do
+  # node5 na porta 30678.
+  type: NodePort
+  selector: { app: n8n }
+  ports:
+    - { name: http, port: 5678, targetPort: http, nodePort: 30678 }

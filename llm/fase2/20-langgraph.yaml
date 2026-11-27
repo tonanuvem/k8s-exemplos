@@ -1,0 +1,156 @@
+# CAMADA DE LOGICA DE IA -- LangGraph.
+#
+# Papel que o plano da a esta camada: fluxos agenticos, RAG, structured output
+# e "avaliacao rigorosa de metricas tecnicas (TTFT, TPS)". O grafo abaixo e
+# pequeno de proposito, mas ja exercita as tres coisas que importam para a
+# validacao: estado tipado entre nos, roteamento por complexidade (o Model
+# Routing do plano) e streaming -- sem streaming nao da para medir TTFT.
+#
+# A portabilidade que o plano pede esta no MOTOR_BASE_URL: trocar o engine
+# (llama.cpp -> distributed-llama -> prima.cpp) e trocar esta variavel, sem
+# reescrever teste nenhum.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: langgraph-app
+  namespace: llm
+data:
+  app.py: |
+    import os, time
+    from typing import TypedDict
+
+    from fastapi import FastAPI
+    from pydantic import BaseModel
+    from langchain_openai import ChatOpenAI
+    from langgraph.graph import StateGraph, START, END
+
+    BASE_URL = os.environ.get("MOTOR_BASE_URL", "http://motor:8080/v1")
+    MODELO = os.environ.get("MOTOR_MODELO", "qwen2.5-0.5b")
+
+    # api_key e obrigatoria no cliente, mas o llama-server nao a usa.
+    llm = ChatOpenAI(base_url=BASE_URL, api_key="nao-usada",
+                     model=MODELO, temperature=0)
+
+    class Estado(TypedDict, total=False):
+        prompt: str
+        rota: str
+        resposta: str
+        ttft_s: float
+        tps: float
+        tokens: int
+
+    def classificar(estado: Estado):
+        # Model Routing do plano: hoje so rotula, mas e aqui que mais tarde
+        # entra "simples -> 1 no / complexo -> cluster distribuido".
+        return {"rota": "simples" if len(estado["prompt"]) < 200 else "complexo"}
+
+    async def gerar(estado: Estado):
+        t0 = time.perf_counter()
+        ttft = None
+        pedacos = []
+        async for p in llm.astream(estado["prompt"]):
+            texto = p.content or ""
+            if ttft is None and texto:
+                ttft = time.perf_counter() - t0
+            pedacos.append(texto)
+        total = time.perf_counter() - t0
+        # TPS do decode: desconta o prefill (TTFT), senao prompt longo
+        # mascara a velocidade de geracao -- que e o que o projeto mede.
+        decode = max(total - (ttft or 0.0), 1e-9)
+        n = len([x for x in pedacos if x])
+        return {
+            "resposta": "".join(pedacos),
+            "ttft_s": round(ttft or 0.0, 3),
+            "tokens": n,
+            "tps": round(max(n - 1, 0) / decode, 2),
+        }
+
+    construtor = StateGraph(Estado)
+    construtor.add_node("classificar", classificar)
+    construtor.add_node("gerar", gerar)
+    construtor.add_edge(START, "classificar")
+    construtor.add_edge("classificar", "gerar")
+    construtor.add_edge("gerar", END)
+    grafo = construtor.compile()
+
+    api = FastAPI(title="LangGraph - camada de logica de IA")
+
+    class Pedido(BaseModel):
+        prompt: str
+
+    @api.get("/health")
+    def health():
+        return {"ok": True, "motor": BASE_URL, "modelo": MODELO}
+
+    @api.post("/run")
+    async def run(pedido: Pedido):
+        return await grafo.ainvoke({"prompt": pedido.prompt})
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: langgraph
+  namespace: llm
+  labels: { app: langgraph }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: langgraph }
+  template:
+    metadata:
+      labels: { app: langgraph }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node5
+      containers:
+        - name: api
+          # Tag e nao digest aqui, ao contrario do motor: o que precisa ser
+          # reproduzivel neste pod sao as DEPENDENCIAS, e elas estao fixadas
+          # no pip abaixo. No motor o digest importa porque e o binario que
+          # produz as medicoes de desempenho.
+          image: python:3.12-slim
+          workingDir: /app
+          env:
+            - { name: PYTHONPATH,       value: /app }
+            - { name: PYTHONUNBUFFERED, value: "1" }
+            - { name: MOTOR_BASE_URL,   value: "http://motor:8080/v1" }
+            - { name: MOTOR_MODELO,     value: "qwen2.5-0.5b" }
+          # pip no start: o lab nao tem registry proprio para uma imagem
+          # construida. Versoes fixadas para o pod nao mudar de comportamento
+          # sozinho num restart daqui a algumas semanas.
+          command: ["sh", "-c"]
+          args:
+            - >
+              pip install --no-cache-dir --quiet
+              langgraph==1.2.24
+              langchain-openai==1.8.5
+              fastapi==0.165.0
+              "uvicorn[standard]==0.54.0"
+              && exec uvicorn app:api --host 0.0.0.0 --port 8000
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            # O pip install leva ~1-2 min na primeira subida.
+            failureThreshold: 30
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits:   { memory: 1Gi }
+          volumeMounts:
+            - { name: app, mountPath: /app }
+      volumes:
+        - name: app
+          configMap: { name: langgraph-app }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: langgraph
+  namespace: llm
+spec:
+  selector: { app: langgraph }
+  ports:
+    - { name: http, port: 8000, targetPort: http }
