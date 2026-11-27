@@ -1,3 +1,130 @@
+# Resumo validado no ambiente real
+
+> Tabela montada a partir de testes executados em **2026-11-27** na conta
+> `992382765555` (us-east-1), via `aws ec2 run-instances --dry-run` rodado da VM
+> do lab, e conferida contra o texto deste documento. O corpo original do
+> Learner Lab segue inalterado logo abaixo.
+
+## Limites que valem (citados deste documento)
+
+| Limite | Valor | Observacao |
+| :--- | :--- | :--- |
+| Tamanho de instancia | `nano`, `micro`, `small`, `medium`, **`large`** | "If you attempt to launch a larger instance type, **it will be terminated**" — nao da erro no launch, morre depois |
+| Quantidade | **9 instancias** (qualquer tamanho) na regiao | Limite da CONTA, somando todos os labs |
+| vCPU | **32 vCPU** concorrentes | Com `.large` = 2 vCPU, 9 instancias = 18 vCPU: **o limite de 9 aperta primeiro** |
+| AMI | "Amazon provided Linux and Windows AMIs only" | |
+| EBS | Volume de no maximo **100 GB**, `gp2`/`gp3`/`sc1`/`standard` | PIOPs nao suportado |
+| Compra | **On-Demand apenas** | Sem Spot, sem Reserved |
+| IAM | `LabRole` + instance profile **`LabInstanceProfile`** ja criados | Anexar e permitido; **criar** role nao |
+
+## Tipos PERMITIDOS (dry-run aprovado) — todos com 2 vCPU
+
+| Tipo | RAM | Rede | Burstavel | Nota |
+| :--- | :--- | :--- | :--- | :--- |
+| `r5.large` | **16,0 GiB** | Up to 10 Gbps | nao | **Mais RAM do conjunto** |
+| `m6i.large` | 8,0 GiB | Up to 12,5 Gbps | nao | Melhor equilibrio |
+| `m5.large` | 8,0 GiB | Up to 10 Gbps | nao | |
+| `m5a.large` | 8,0 GiB | Up to 10 Gbps | nao | AMD |
+| `t3.large` / `t3a.large` | 8,0 GiB | Up to 5 Gbps | **sim** | |
+| `t2.large` | 8,0 GiB | **Low to Moderate** | **sim** | Pior do conjunto |
+| `c5n.large` | 5,25 GiB | **Up to 25 Gbps** | nao | **Melhor rede** |
+| `c7i.large` | 4,0 GiB | Up to 12,5 Gbps | nao | Sapphire Rapids |
+| `c6i.large` | 4,0 GiB | Up to 12,5 Gbps | nao | |
+| `c5.large` / `c5a.large` | 4,0 GiB | Up to 10 Gbps | nao | |
+| **`g6f.large`** | 8,0 GiB | Up to 10 Gbps | nao | **TEM GPU — ver abaixo** |
+
+## Tipos NEGADOS (explicit deny da policy `Pvoclabs2`)
+
+Tudo `xlarge` ou maior, sem excecao testada: `t2.xlarge`, `t2.2xlarge`,
+`t3.xlarge`, `m5.xlarge`, `m5.2xlarge`, `m6i.xlarge`, `c5.xlarge`,
+`c5.2xlarge`, `c6i.xlarge`, `r5.xlarge`.
+
+## GPU: existe UMA opcao, ao contrario do que se supoe
+
+Varredura completa de `g*`, `p*`, `inf*`, `trn*`, `dl*`, `f1*`, `vt1*`
+ofertados em us-east-1: **79 testados, 72 negados, 6 invalidos/arm64, 1 PERMITIDO**.
+
+| | |
+| :--- | :--- |
+| Tipo | **`g6f.large`** |
+| CPU / RAM | 2 vCPU / 8,0 GiB |
+| GPU | **NVIDIA L4**, `GpuPartitionSize` 0.125 (1/8 de uma L4) |
+| VRAM | **2861 MiB (~2,8 GiB)** |
+| Workloads | `ml-ai`, `graphics` |
+| `g6f.xlarge` e acima | negados |
+| **AZs que ofertam** | `us-east-1a`, `1b`, `1c`, `1d` — **nao** em `us-east-1f` |
+| AMI com driver pronto | **`ami-08cd9f6cf45ce3c86`** — "Deep Learning OSS Nvidia Driver AMI GPU PyTorch 2.12 (Amazon Linux 2023)", raiz de **25 GB gp3** |
+| Dry-run tipo + DLAMI | **PERMITIDO** (testado em conjunto) |
+
+**Por que ele passa:** este documento **nao menciona GPU em nenhum ponto**. A
+restricao e por **tamanho**, nao por familia. `g5` comeca em `xlarge` e `p3` em
+`2xlarge`, entao caem pelo teto de tamanho; `g6f` e a unica familia com GPU que
+possui um `.large`.
+
+## O ambiente NAO e efemero (correcao de premissa comum)
+
+> "any data and resources that you created in the AWS account **will be retained**"
+> "Running EC2 instances will be **stopped and then automatically restarted** the
+> next time you start a session"
+
+Instancias sao **paradas e reiniciadas**, nao terminadas. **EBS sobrevive entre
+sessoes**, e com ele os modelos GGUF ja baixados. Consequencias:
+
+- quem apaga os dados e o `terraform destroy` (`destruir.sh`), nao o fim da sessao;
+- EBS de instancia **parada continua consumindo orcamento**. 8 nos x 100 GB de
+  `gp3` e ~800 GB faturando entre sessoes — dimensionar o disco com isso em mente.
+
+## Limites do proprio teste (o que a policy me negou)
+
+| Acao | Resultado |
+| :--- | :--- |
+| `iam:GetPolicy` em `Pvoclabs2` | negado — a policy se auto-nega |
+| `sts:DecodeAuthorizationMessage` | negado |
+| `servicequotas:GetServiceQuota` | negado |
+| `pricing:GetProducts` | negado — **precos aqui nao foram verificados** |
+
+## Disponibilidade por AZ (verificado)
+
+| Tipo | `us-east-1f` (AZ do cluster hoje) |
+| :--- | :--- |
+| `r5.large` | ofertado |
+| `m6i.large` | ofertado |
+| `c5n.large` | ofertado |
+| `t2.large` | ofertado |
+| **`g6f.large`** | **NAO ofertado** — so em `1a`, `1b`, `1c`, `1d` |
+
+O no de GPU nao cabe na subnet atual do cluster. Como ele e um baseline de um
+no so (sem trafego distribuido), rodar em outra AZ nao prejudica nada — e a VM
+do code-server ja esta em `us-east-1a`, que oferta o tipo.
+
+## AMI de GPU: nao precisa instalar driver
+
+A restricao "Amazon provided Linux and Windows AMIs only" **nao** barra as
+DLAMIs: elas sao publicadas pela propria Amazon (2149 imagens com owner
+`amazon`). O dry-run de **`g6f.large` + DLAMI em conjunto** foi **PERMITIDO**.
+
+| AMI | Raiz | Observacao |
+| :--- | :--- | :--- |
+| `ami-08cd9f6cf45ce3c86` | **25 GB** gp3 | PyTorch 2.12 em **Amazon Linux 2023** — mesma familia do cluster, menor disco |
+| `ami-099ae918357a6f964` | 30 GB gp3 | PyTorch 2.12 em Ubuntu 24.04 |
+| `ami-0c805ed99867643ba` | 75 GB | "Deep Learning Base" (sem PyTorch) em AL2023 |
+
+Todas abaixo do teto de 100 GB por volume. Driver NVIDIA e CUDA ja vem prontos:
+**zero trabalho de driver**.
+
+## Inventario no momento do teste
+
+| Instancia | Tipo | Estado | AZ | Nome |
+| :--- | :--- | :--- | :--- | :--- |
+| `i-0424298b8b65cad84` | t2.large | running | us-east-1a | fiaplab-1-aluno (code-server) |
+| `i-010835c1fa8f7ecaa` | t2.large | running | us-east-1f | vm_0_fiap_vm_k8s (master) |
+| `i-08a30f92543af10fe` | t2.large | running | us-east-1f | vm_1_fiap_vm_k8s |
+| `i-017dd9a739de68ea3` | t2.large | running | us-east-1f | vm_2_fiap_vm_k8s |
+| `i-0e1c0295bfea2575e` | t2.large | running | us-east-1f | vm_3_fiap_vm_k8s |
+
+**5 de 9 instancias em uso, 10 de 32 vCPU. Folga de 4 instancias.**
+
+---
 
 Learner Lab
 
