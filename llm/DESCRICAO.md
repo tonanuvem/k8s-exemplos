@@ -8,8 +8,9 @@ Preciso construir um projeto completo de engenharia e benchmarking para avaliar 
 
 A lista de partida era `llama.cpp` RPC, `distributed-llama`, `Exo` e `Petals`,
 com a instrução de avaliar alternativas mais modernas. **Essa avaliação está
-feita**, contra o hardware real do lab (Xeon E5-2686 v4, AVX2 sem AVX-512;
-~11 GB/s de banda de memória; 285 Mbit/s pod-a-pod). Resultado:
+feita** contra o hardware real. Os números abaixo são do cluster `genai` já
+de pé (`r5.large`, AVX-512, ~8,7 GB/s de banda de memória agregada, **~3,6
+Gbit/s** pod-a-pod com weave em MTU 8916) — ver "Medições no cluster". Resultado:
 
 ### Entram
 
@@ -109,7 +110,8 @@ abaixo, é a exceção deliberada: vai a 9 e troca o cluster k8s pelos 8 ranks.
 
 O `distributed-llama` em 2³ é o dado mais interessante do projeto: é a curva de
 escala do tensor parallelism em 1 → 2 → 4 → **8** ranks, que responde se a
-parede de rede medida (285 Mbit/s pod-a-pod) morde conforme os ranks crescem.
+rede morde conforme os ranks crescem — pergunta que ficou mais interessante
+depois que o MTU 8916 levou o pod-a-pod de 285 Mbit/s para ~3,6 Gbit/s.
 Mas exige 8 nós de inferência, e o orçamento normal não tem.
 
 **O que 8 ranks compram de fato** (capacidade útil: 5x `r5.large` = 76,8 GB,
@@ -166,6 +168,41 @@ total) — ou, melhor, migrar o state para um bucket S3 com o `LabInstanceProfil
 > e ligar só as da fase: para liberar vaga, só terminando. O fatiamento em
 > fases acima deixa de ser economia e passa a ser obrigatório.
 
+# Medições no cluster (genai, 2026-11-27)
+
+O cluster do plano está de pé: 6x `r5.large` em `us-east-1a`, k8s v1.37.3,
+weave em MTU 8916. Comparado ao `shift` (4x `t2.large`, MTU 1376) que serviu
+de base para as estimativas iniciais:
+
+| Métrica | `t2.large` | **`r5.large`** | |
+| :--- | :--- | :--- | :--- |
+| RAM útil por worker | ~6,3 GiB | **~13,7 GiB** | +117% |
+| `avx512f` | não | **sim** | — |
+| Latência pod-a-pod (RTT) | 1,102 ms | **0,459 ms** | −58% |
+| Throughput pod-a-pod | ~285 Mbit/s | **~3.600 Mbit/s** | **~12,6x** |
+| Banda de memória (2 threads) | ~11,0 GB/s | ~8,7 GB/s | −21% |
+
+**A rede deixou de ser o gargalo.** Com 12,6x mais banda e metade da
+latência, quem limita agora é a memória. Recalculando a hipótese central
+para o 32B Q4 (19,5 GB) em 4 ranks:
+
+```
+PP  leitura sequencial:  19,5 / 8,7                    = 2,24 s  -> ~0,45 tok/s
+TP  leitura paralela:     4,9 / 8,7                    = 0,56 s
+    + rede: ~3,8 MB/token a 450 MB/s                   = 0,01 s
+    + 128 coletivas x 0,46 ms                          = 0,06 s
+                                               total   = 0,63 s  -> ~1,6 tok/s
+```
+
+**TP deve ficar ~3,5x acima do PP**, contra os ~2,5x estimados antes do MTU.
+A diferença vem do imposto de rede ter caído quase a zero.
+
+> Duas ressalvas honestas. A banda de memória é medida por proxy (leitura de
+> tmpfs, não STREAM): serve para ordem de grandeza. E o agregado de 2 threads
+> deu **menor** no `r5.large` que no `t2.large`, o que é contraintuitivo —
+> pode ser ruído do proxy ou burst do t2. Vale refazer com ferramenta própria
+> antes de tirar conclusão forte desse número isolado.
+
 # Modelos Open-Source a Testar
 
 Seleção feita contra **RAM útil medida** (t2.large: 6,0 GiB/nó; r5.large:
@@ -204,14 +241,14 @@ Em CPU o decode é limitado por **banda de memória**, e em MoE só os **parâme
 ativos** são lidos por token — mas **todos** precisam estar na RAM. É exatamente
 o perfil deste lab: RAM distribuída é o que temos, banda por nó é o que falta.
 
-Com os ~11 GB/s agregados medidos por nó:
+Com os **~8,7 GB/s** agregados medidos por nó no `r5.large`:
 
 | Modelo | Lido por token | Estimativa |
 | :--- | :--- | :--- |
-| `Devstral-24B` (denso) | ~14,3 GB | **~0,8 tok/s** |
-| `gemma-4-26B-A4B` (MoE) | ~2,2 GB | **~5 tok/s** |
-| `Qwen3.6-35B-A3B` (MoE) | ~1,7 GB | **~6,5 tok/s** |
-| `gpt-oss-120b` (MoE, 5 nós) | ~2,8 GB | **~4 tok/s** |
+| `Devstral-24B` (denso) | ~14,3 GB | **~0,6 tok/s** |
+| `gemma-4-26B-A4B` (MoE) | ~2,2 GB | **~4 tok/s** |
+| `Qwen3.6-35B-A3B` (MoE) | ~1,7 GB | **~5 tok/s** |
+| `gpt-oss-120b` (MoE, 5 nós) | ~2,8 GB | **~3 tok/s** |
 
 **MoE transforma ~0,8 tok/s em ~5–6 tok/s no mesmo hardware.** Os densos entram
 como controle — para mostrar o custo de não ser MoE — não como candidatos.
