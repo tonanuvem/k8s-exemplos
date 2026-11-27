@@ -4,13 +4,39 @@ Atue como um Arquiteto Sênior de MLOps, Infraestrutura de IA e SRE especializad
 # Contexto e Objetivo
 Preciso construir um projeto completo de engenharia e benchmarking para avaliar na prática projetos open-source focados em **inferência distribuída de LLMs em CPU** — ou seja, soluções capazes de unir a RAM e a CPU de múltiplos nós via rede (Pipeline Parallelism, Tensor Parallelism ou Ring Partitioning) para rodar modelos maiores (ex: 7B, 14B ou 32B quantizados) que não caberiam na memória de uma única máquina pequena.
 
-Como ponto de partida, considere os seguintes projetos como **exemplos iniciais**:
-- **`llama.cpp` (modo `rpc-server` + `llama-server`)** — Pipeline / Layer Splitting.
-- **`distributed-llama`** — Tensor Parallelism em C++.
-- **`Exo`** — Ring Memory Partitioning (P2P).
-- **`Petals`** — Pipeline Parallelism tolerante a falhas (Swarm).
+## Engines: lista final (curadoria já feita e verificada)
 
-> **Importante:** Antes de fechar o escopo, avalie se existem **outros projetos open-source mais modernos, eficientes ou adequados** para inferência distribuída em CPU (ex: evoluções recentes de `vLLM` CPU, `KTransformers`, `Prima.cpp`, `Ray`, etc.) e proponha a lista final de 3 a 4 ferramentas que realmente valem a pena comparar no cenário restrito descrito abaixo.
+A lista de partida era `llama.cpp` RPC, `distributed-llama`, `Exo` e `Petals`,
+com a instrução de avaliar alternativas mais modernas. **Essa avaliação está
+feita**, contra o hardware real do lab (Xeon E5-2686 v4, AVX2 sem AVX-512;
+~11 GB/s de banda de memória; 285 Mbit/s pod-a-pod). Resultado:
+
+### Entram
+
+| Engine | Paralelismo | Por quê |
+| :--- | :--- | :--- |
+| **`llama.cpp`** (`rpc-server` + `llama-server`) | Pipeline / layer splitting | Mais maduro (136k estrelas, commits diários), `llama-server` já OpenAI-compatible, aceita **qualquer GGUF** e **não exige 2^n nós** — é o que viabiliza a configuração de 5 ranks. PP dá RAM, não velocidade: é o piso de comparação. |
+| **`distributed-llama`** | **Tensor parallelism** sobre Ethernet | "Optimized for ARM and **x86_64 AVX2**" — casa com o Broadwell deste lab. TP **agrega banda de memória**, e é a hipótese central: ~1,4 tok/s contra ~0,56 do PP num 32B. Limites reais: só **1, 2, 4… 2^n** nós, só quantização **`q40`** com buffer `q80`, e máximo de nós = número de KV heads. |
+| **`prima.cpp`** (`OpenCPIL/prima.cpp`) | Piped-ring com prefetching | Derivado do `llama.cpp` desenhado **exatamente** para este cenário: dispositivos fracos e heterogêneos, mantendo pressão de memória abaixo de 10%. Aceita qualquer GGUF. **Ressalva:** os números do README (QwQ-32B a 11 tok/s) vêm de um cluster **com GPU/VRAM** — não são comparáveis a CPU pura. |
+
+### Entra apenas como controle negativo
+
+| Engine | Por quê |
+| :--- | :--- |
+| **`vLLM` CPU** | **Não** cai por AVX-512: a doc aceita `avx2` com "limited features". Cai porque o TP/PP do backend de CPU é **intra-máquina** — "each NUMA node is treated as a TP/PP rank", e "multi-node" não aparece na página. `.large` tem 1 socket, logo TP=1. Sem GGUF no backend de CPU. Vale rodar em **1 nó** para documentar por que a escolha óbvia não resolve CPU distribuído. |
+
+### Descartados, com o motivo
+
+| Projeto | Motivo |
+| :--- | :--- |
+| **`Exo`** | Backend é **MLX** (Apple). O próprio README: "A Mac and a Linux machine don't join each other". x86 em CPU não é onde ele vive. |
+| **`Petals`** | Último push em **2024-09-07**, mais de dois anos. Abandonado. |
+| **`KTransformers`** | Desenhado para híbrido **GPU+CPU** (offload de experts MoE). O lab não tem GPU de uso geral. |
+| **`Ray`** | Orquestrador, não engine de inferência. |
+
+> Reavaliar esta lista só se surgir engine nova com **TP multi-nó em CPU** e
+> suporte a GGUF arbitrário — é a lacuna que hoje só o `distributed-llama`
+> preenche, e com restrições pesadas.
 
 # Por que integrar LangChain/LangGraph + n8n no projeto?
 O projeto deve combinar duas camadas complementares acima do cluster de inferência, sem retrabalho, dividindo claramente as responsabilidades:
@@ -263,13 +289,13 @@ responde "qual engine de CPU é melhor" sem nunca responder "CPU valia a pena?".
 # Entregáveis Esperados
 
 ## 1. Curadoria de Ferramentas, Arquitetura e Estrutura do Repositório
-- Valide os projetos de exemplo e sugira alternativas mais modernas/adequadas, justificando a escolha final.
+- A curadoria de engines **já está fechada** em "Engines: lista final", acima — não reabrir. O que falta aqui é a estrutura de repositório e a arquitetura.
 - Proponha uma estrutura de repositório limpa e reproduzível (Python com `uv`, Docker, Kubernetes/K3s ou EKS): `/infra`, `/k8s`, `/benchmarks`, `/client_app`, `/n8n_workflows`, `/docs`.
 - Defina a estratégia de rede (mesma AZ, Headless Services) e de armazenamento compartilhado (ex: EFS ou NFS simples entre nós) compatível com as restrições do ambiente.
 
 ## 2. Implementação Base (Infraestrutura + Cliente + n8n)
 Forneça os arquivos essenciais prontos para uso:
-- Manifestos Kubernetes (`StatefulSet` / `Deployment` e `Service`) para subir um cluster de 1 nó coordenador + 3 nós workers (ou seja, **4 ranks = 2²**, exigência do `distributed-llama`) para as 2 ferramentas mais promissoras. Um pod de inferência **por nó**, com `podAntiAffinity` e `requests` de memória reais: dois ranks no mesmo nó de 2 vCPU dividem a banda de memória e invalidam a medição.
+- Manifestos Kubernetes (`StatefulSet` / `Deployment` e `Service`) para subir um cluster de 1 nó coordenador + 3 nós workers (ou seja, **4 ranks = 2²**, exigência do `distributed-llama`) para as duas engines principais (`llama.cpp` RPC e `distributed-llama`). Um pod de inferência **por nó**, com `podAntiAffinity` e `requests` de memória reais: dois ranks no mesmo nó de 2 vCPU dividem a banda de memória e invalidam a medição.
 - Módulo em Python usando **LangChain / LangGraph** consumindo o endpoint OpenAI-compatible com um fluxo padronizado (extração estruturada em JSON + resumo analítico), exposto também via API/Webhook para ser acionado pelo n8n.
 - Arquitetura e JSON base (ou passo a passo detalhado dos nós) de **workflows no n8n** cobrindo: (a) disparo em lote do benchmark + consolidação em relatório executivo, (b) roteamento inteligente por complexidade (*Model Routing*) e (c) tratamento de falhas com *Error Trigger* + *fallback* e etapa de *Human-in-the-Loop*.
 
