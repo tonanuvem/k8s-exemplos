@@ -112,6 +112,47 @@ DLAMIs: elas sao publicadas pela propria Amazon (2149 imagens com owner
 Todas abaixo do teto de 100 GB por volume. Driver NVIDIA e CUDA ja vem prontos:
 **zero trabalho de driver**.
 
+## Instancia PARADA conta para o limite de 9 — testado, e conta
+
+Era a duvida que faltava: o texto diz "no more than nine (9) instances (of any
+size) in a Region **at once**", enquanto o limite de vCPU fala em
+"**concurrently running**". O experimento resolveu.
+
+**Montagem** (2026-11-27):
+
+| Passo | Estado da conta |
+| :--- | :--- |
+| Inicio | 1 running (code-server) + 4 **stopped** (shift) = **5 existentes** |
+| `terraform apply` do genai | pediu **+6** instancias |
+| Total pretendido | **11** |
+| Excedente sobre o limite de 9 | **2** |
+
+**Resultado: exatamente 2 das 6 foram mortas no nascimento.**
+
+```
+Error: waiting for EC2 Instance (i-06b1687fa9e7b752e) create:
+  unexpected state 'shutting-down', wanted target 'running'.
+  last error: Client.UserInitiatedShutdown: User initiated shutdown
+```
+
+Quatro subiram (`vm_0`, `vm_1`, `vm_3`, `vm_4`) e duas morreram (`vm_2`,
+`vm_5`). Se instancia parada **nao** contasse, o total seria 1 running + 6 = 7,
+abaixo de 9, e nada teria sido morto. A aritmetica so fecha contando as 4
+paradas.
+
+**Consequencias praticas:**
+
+- **Parar instancia nao libera vaga.** Para liberar, so terminando.
+- A morte e **imediata** em `RunInstances` direto, nao "~35 minutos depois".
+  Aquele numero, anotado no `eks/preparar.sh`, e especifico de node group do
+  EKS, que fica retentando e so reporta a falha la adiante. Aqui o terraform
+  viu `shutting-down` ainda dentro da espera de criacao.
+- O `StateReason` e **`Client.UserInitiatedShutdown` / "User initiated
+  shutdown"** — o processo da conta se disfarca de acao do usuario. Nao
+  procure uma mensagem de quota: ela nao existe.
+- **Nao da para escolher quem morre.** Foram a 3a e a 6a da leva, nao as
+  ultimas criadas.
+
 ## Inventario no momento do teste
 
 | Instancia | Tipo | Estado | AZ | Nome |

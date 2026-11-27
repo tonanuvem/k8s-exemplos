@@ -159,11 +159,12 @@ Mesmo 2³, sem perder nada. **Pré-requisito inegociável:** antes de qualquer
 destroy, copiar `terraform.tfstate` e `labsuser.pem` para fora da VM (34 KB no
 total) — ou, melhor, migrar o state para um bucket S3 com o `LabInstanceProfile`.
 
-> **A verificar:** instância **parada** conta para o limite de 9? O texto diz
-> "no more than nine (9) instances (of any size) in a Region **at once**",
-> enquanto o limite de vCPU fala em "**concurrently running**". Se parada não
-> contar, dá para manter as 8 criadas e só ligar as da fase. Testar antes de
-> depender disso — a punição por estourar é silenciosa e tardia.
+> **Testado, e a resposta é não:** instância **parada conta** para o limite de
+> 9. Com 1 running + 4 stopped na conta, um apply de mais 6 levaria a 11; o
+> excedente era 2, e **exatamente 2 foram mortas no nascimento**, com
+> `Client.UserInitiatedShutdown`. Portanto **não dá** para manter as 8 criadas
+> e ligar só as da fase: para liberar vaga, só terminando. O fatiamento em
+> fases acima deixa de ser economia e passa a ser obrigatório.
 
 # Modelos Open-Source a Testar
 
