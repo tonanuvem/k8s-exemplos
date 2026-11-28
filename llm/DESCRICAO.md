@@ -217,8 +217,10 @@ Primeira execução real da Fase A no cluster `genai`. Manifests em
 | TTFT | **0,30 s** | — |
 | Prefill (pelo motor) | 5 tok em 1,06 s | — |
 
-> Correção da Fase B: esse 1,06 s era medição **fria**. Quente e com 28 tokens,
-> o prefill do `llama.cpp` é **~11 ms/token** — ver a seção da Fase B.
+> Esse número estava certo. A Fase B o "corrigiu" para ~11 ms/token e **a
+> correção é que estava errada**: os 11 ms vinham de cache de KV, não de
+> prefill. Re-medido com nonce, o prefill do `llama.cpp` é **162 ms/token**
+> com 47 tokens e **111 ms/token** com 2.040 — ver a retratação na Fase B.
 | RAM somada nos 4 ranks | **~18,0 GiB** | 17,3 GiB + overhead |
 
 A estimativa de MoE do plano se confirmou na ordem de grandeza: **4,09 contra
@@ -263,28 +265,63 @@ LangGraph não mudaram uma linha. O que o plano afirmava sobre trocar só a
 - **Baseline de 1 nó** (`Devstral-Small-2-24B`) para dimensionar o ganho.
 - **`distributed-llama`** — feito na Fase B, abaixo.
 
-# Fase B executada: TP contra PP, decidido (2026-11-27)
+# Fase B executada: TP ganha a geração (2026-11-27, prefill corrigido em 28/11)
 
 A hipótese central do plano — tensor parallelism supera pipeline parallelism em
-CPU — foi testada. Manifests em [`faseB/`](faseB), detalhamento em
+CPU — foi testada. Manifests em [`faseB/`](faseB), detalhamento e retratação em
 [`faseB/README.md`](faseB/README.md).
 
 Mesmo `Qwen3-30B-A3B` (Q40, 17,0 GiB, 18.287.927.440 bytes), 4 nós, mesmo
-prompt de 28 tokens, mesmo caminho de rede, servidor quente, 3 execuções cada.
-Harness comum em [`medir.sh`](medir.sh), criado nesta fase justamente para que
-as fases fiquem comparáveis.
+caminho de rede, 3 execuções cada. Harness comum em [`medir.sh`](medir.sh),
+criado nesta fase justamente para que as fases fiquem comparáveis.
 
 | | Fase A — PP (`llama.cpp` RPC) | Fase B — TP (`distributed-llama`) | |
 | :--- | ---: | ---: | :--- |
-| Geração | 4,00 tok/s | **5,42 tok/s** | **TP +35%** |
-| TTFT (28 tokens) | **0,30 s** | 3,69 s | **PP 12× mais rápido** |
-| por token de prefill | ~11 ms | ~132 ms | |
+| Geração, prompt curto | 4,00 tok/s | **5,42 tok/s** | **TP +35%** |
 | RAM somada | 17,6 GiB (4 ranks) | 19,7 GiB (root + 3 workers) | |
 | Máquinas envolvidas | 5 | 4 | |
 
-## A resposta tem duas metades, e isso muda a matriz de decisão
+## ⚠️ A primeira comparação de prefill estava errada: era cache
 
-**TP ganha na geração, e o mecanismo aparece na CPU:**
+A versão de 27/11 desta seção afirmava **"PP 12× mais rápido no prefill"**, com
+~11 ms/token contra ~132 ms/token. **Retratado.** Os 11 ms/token não eram
+prefill: as três execuções mandavam o *mesmo* prompt, e o `llama-server`
+reaproveita o KV cache do slot — as execuções 2 e 3 não processaram prompt
+nenhum. A execução 1, a única que fez prefill, deu 5,02 s, e eu a descartei
+como "aquecimento".
+
+E as duas engines têm política de cache **diferente**: o `NaiveCache` do
+`dllama-api` só acerta quando a conversa cresce (`messages.size() > cacheSize`),
+então prompt repetido não acerta nada. O número de uma engine vinha com cache e
+o da outra sem — a comparação comparava cache, não engine.
+
+O `medir.sh` agora põe um **nonce aleatório na primeira posição** de cada
+prompt (cache de prefixo só reaproveita prefixo comum, então nonce no fim não
+resolveria) e lê `usage.prompt_tokens` do próprio motor em vez de estimar.
+Re-medido:
+
+| prefill real (com nonce) | 47 tokens | 2.040 tokens |
+| :--- | ---: | ---: |
+| Fase A — PP | 162 ms/token | 111 ms/token |
+
+Isso reabilita o número original da Fase A (212 ms/token), que eu havia
+"corrigido" por engano. E o prefill fica **mais barato por token quanto maior o
+prompt** — o batch amortiza.
+
+A medição de prompt longo da Fase B está em curso; a tabela comparativa de
+prefill entra quando fechar. O que já se sabe é que os ~132 ms/token do
+`dllama` **não** vinham de cache, então as duas engines estão na mesma ordem de
+grandeza no prefill, não a 12× de distância.
+
+> **Regra:** toda medição de prefill tem de declarar o que fez contra o cache.
+> Sem isso você mede a política de cache da engine — coisa real e útil, mas que
+> não é prefill e é diferente em cada engine.
+
+Um achado lateral do prompt longo: com 2.040 tokens de contexto a **geração da
+Fase A desaba para 1,91 tok/s**, menos da metade dos 4,00 com prompt curto.
+Nenhuma medição anterior tinha mostrado isso, porque todas usavam prompt curto.
+
+## O ganho de geração do TP, e o mecanismo na CPU
 
 | | CPU por nó durante a inferência |
 | :--- | ---: |
@@ -299,24 +336,9 @@ os 4 nós computam a mesma camada ao mesmo tempo. O ganho para em 35% e não em
 E TP ganhou com **menos hardware**: em PP o coordenador fica fora dos ranks
 (5 máquinas), em TP o root é um dos 4.
 
-**PP ganha no prefill, por 12×.** Os ~132 ms por token de prompt do `dllama`
-são quase o custo de um token *gerado* (184 ms) — processar o prompt sai quase
-tão caro quanto escrever a resposta. Não é falta de batch: o default é
-`--nbatches 32` e os 28 tokens cabiam num lote. Fica como pergunta aberta se é
-GEMM, se é o roteamento de experts do MoE (cada token do lote ativa experts
-diferentes, então o lote amortiza menos peso que num denso) ou se é o
-sincronismo por camada.
-
-Extrapolando para um prompt de RAG de 2.000 tokens: **~22 s em PP contra ~4,5
-min em TP**. Então:
-
-| cenário | engine |
-| :--- | :--- |
-| resposta longa, prompt curto (chat, geração) | **TP** (`distributed-llama`) |
-| prompt longo (RAG, documento, histórico) | **PP** (`llama.cpp` RPC) |
-
-Não há vencedor único. Era o que a Fase B precisava responder, e a resposta é
-mais útil do que um vencedor seria.
+A matriz de decisão por cenário (TP para geração, PP para RAG) **não se
+sustenta mais** como estava: dependia do 12× que era cache. Fica em aberto até
+o prompt longo fechar nas duas fases.
 
 ## Restrições do `distributed-llama` que o plano não previa
 
@@ -336,6 +358,18 @@ mais útil do que um vencedor seria.
   dos endpoints do Service — o que quebraria uma reconexão do root.
 - **O `dllama-api` não loga no stdout do container** (buffer sem tty). Para
   diagnosticar a subida, olhar o log dos workers.
+
+## O cliente desiste antes do motor: 120 s sem chunk
+
+Medir prompt longo quebrou no **cliente**, não no motor. O `langchain-openai`
+aborta um stream que fique 120 s sem chunk (`StreamChunkTimeoutError`), e um
+prefill de 2.040 tokens leva ~226 s **antes** do primeiro token — o LangGraph
+devolvia `Internal Server Error` com o motor trabalhando normalmente. O
+Deployment agora leva `LANGCHAIN_OPENAI_STREAM_CHUNK_TIMEOUT_S=1800`.
+
+É um default pensado para GPU. Em CPU, TTFT de minutos é o normal, e **toda
+camada de cliente no caminho precisa ser revista com isso em mente** — vale
+para o n8n e para qualquer front que venha depois.
 
 ## O interruptor de raciocínio não é portável
 
@@ -357,9 +391,12 @@ mesmo Service, sem n8n nem LangGraph mudarem uma linha.
 
 ## O que a Fase B não cobriu
 
-- **Prompt longo (RAG)**, agora a pendência mais importante das duas fases: é
-  onde as engines se invertem, e os 22 s contra 4,5 min são extrapolação linear.
-- **`--nbatches`**, o botão mais promissor, intocado.
+- **Prompt longo (RAG) na Fase B**, para fechar a tabela de prefill.
+- **Cache de prefixo medido como feature**, e não como contaminação: o
+  reaproveitamento de KV do `llama-server` vale muito em uso real (chat
+  multi-turno com system prompt longo) e o `dllama` só o tem para conversa que
+  cresce.
+- **`--nbatches`**, botão intocado.
 - **Baseline de 1 nó** para dimensionar o ganho absoluto.
 - **TP em 2 nós**, que daria a curva de escalonamento (2 → 4) e diria se vale
   quebrar o layout de disco para usar os 4 nós "certos".

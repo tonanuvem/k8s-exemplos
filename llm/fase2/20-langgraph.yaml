@@ -155,6 +155,13 @@ spec:
             - { name: PYTHONUNBUFFERED, value: "1" }
             - { name: MOTOR_BASE_URL,   value: "http://motor:8080/v1" }
             - { name: MOTOR_MODELO,     value: "qwen2.5-0.5b" }
+            # O langchain-openai aborta um stream que fique 120 s sem chunk.
+            # Em CPU isso e cedo demais: o prefill de um prompt de RAG de
+            # 2.000 tokens leva ~5 min ANTES do primeiro token, e o cliente
+            # matava a requisicao com StreamChunkTimeoutError -- erro do
+            # cliente, com o motor trabalhando normalmente.
+            # 1800 s em vez de desligar (None): continua pegando conexao morta.
+            - { name: LANGCHAIN_OPENAI_STREAM_CHUNK_TIMEOUT_S, value: "1800" }
           # pip no start: o lab nao tem registry proprio para uma imagem
           # construida. Versoes fixadas para o pod nao mudar de comportamento
           # sozinho num restart daqui a algumas semanas.
