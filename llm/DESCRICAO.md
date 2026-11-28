@@ -308,18 +308,23 @@ Isso reabilita o número original da Fase A (212 ms/token), que eu havia
 "corrigido" por engano. E o prefill fica **mais barato por token quanto maior o
 prompt** — o batch amortiza.
 
-A medição de prompt longo da Fase B está em curso; a tabela comparativa de
-prefill entra quando fechar. O que já se sabe é que os ~132 ms/token do
-`dllama` **não** vinham de cache, então as duas engines estão na mesma ordem de
-grandeza no prefill, não a 12× de distância.
+Falta a Fase B com prompt longo — a sessão do AWS Academy expirou no meio da
+troca de fase. O que já se sabe é que os ~132 ms/token do `dllama` **não**
+vinham de cache, então as duas engines estão na mesma ordem de grandeza no
+prefill, não a 12× de distância; mas aqueles 132 ms foram medidos com 28 tokens
+e a Fase A mostrou que o número cai com o tamanho do prompt. A comparação de
+prefill segue **em aberto**.
 
 > **Regra:** toda medição de prefill tem de declarar o que fez contra o cache.
 > Sem isso você mede a política de cache da engine — coisa real e útil, mas que
 > não é prefill e é diferente em cada engine.
 
-Um achado lateral do prompt longo: com 2.040 tokens de contexto a **geração da
-Fase A desaba para 1,91 tok/s**, menos da metade dos 4,00 com prompt curto.
-Nenhuma medição anterior tinha mostrado isso, porque todas usavam prompt curto.
+Um achado lateral do prompt longo, medido na Fase A com 2.040 tokens (2
+execuções: TTFT 226,60 e 229,25 s): a **geração cai para 1,90 tok/s**, menos da
+metade dos 4,00 com prompt curto. A atenção sobre 2.040 tokens de KV custa
+caro, e o KV está repartido entre os ranks. Nenhuma medição anterior mostrava
+isso porque todas usavam prompt curto — e **para RAG esse número pesa mais que
+o prefill**, que se paga uma vez só.
 
 ## O ganho de geração do TP, e o mecanismo na CPU
 

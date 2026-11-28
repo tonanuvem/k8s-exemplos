@@ -68,26 +68,36 @@ Fase B:  tps=5.45 / 5.43 / 5.37
 A geração não depende de cache de prompt, então esse lado da comparação
 atravessou a correção intacto — e a re-medição com nonce o reproduziu.
 
-## O prefill e o prompt longo: em medição
+## Prompt longo: a Fase A está medida, a Fase B não
 
-O prompt longo (cenário RAG) está sendo medido nas duas fases com o nonce.
-Primeiro resultado da Fase A, prompt de **2.040 tokens**:
+Cenário RAG, prompt de **2.040 tokens** contados pelo motor, nonce novo em cada
+execução, 2 execuções:
 
-```
-ttft=226.60 s  ->  111 ms/token de prefill
-tps=1.91       ->  menos da METADE dos 4,00 tok/s com prompt curto
-```
+| Fase A — PP, 2.040 tokens | execução 1 | execução 2 |
+| :--- | ---: | ---: |
+| TTFT | 226,60 s | 229,25 s |
+| prefill por token | 111 ms | 112 ms |
+| Geração | 1,91 tok/s | 1,90 tok/s |
 
-Dois fatos já aparecem aqui:
+Dois fatos que só o prompt longo revela:
 
 1. **O prefill fica mais barato por token quanto maior o prompt** — 111 ms/token
    com 2.040 tokens contra 162 ms/token com 47. O batch amortiza.
-2. **A geração desaba com contexto longo**: 1,91 tok/s contra 4,00. A atenção
-   sobre 2.040 tokens de KV custa caro, e o KV está repartido entre os ranks.
-   Isso nenhuma das medições anteriores tinha mostrado, porque todas usavam
-   prompt curto.
+2. **A geração cai para menos da metade com contexto longo**: 1,90 tok/s contra
+   4,00. A atenção sobre 2.040 tokens de KV custa caro, e o KV está repartido
+   entre os ranks. Nenhuma medição anterior mostrava isso, porque todas usavam
+   prompt curto. **Para um cenário de RAG esse número pesa mais que o
+   prefill**, que se paga uma vez.
 
-A tabela comparativa com a Fase B entra quando a medição terminar.
+> **Falta a Fase B com prompt longo.** A sessão do AWS Academy expirou no meio
+> da troca de fase, com a Fase A já desligada e a Fase B ainda não subida. Nada
+> se perdeu em disco: o `.m` de 17 GiB e os binários compilados continuam em
+> `/models` de cada nó, então retomar é `sh aplicar.sh` e
+> `N=2 TOKENS=2000 sh ../medir.sh`.
+>
+> Até fechar, a comparação de prefill entre as duas engines segue **em aberto**:
+> os ~132 ms/token do `dllama` foram medidos com prompt de 28 tokens, e a Fase A
+> mostrou que esse número muda com o tamanho do prompt.
 
 ## Por que TP ganha na geração: olhe a CPU, não o relógio
 
