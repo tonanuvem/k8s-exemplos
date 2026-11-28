@@ -7,6 +7,7 @@
 #   sh medir.sh                 # 3 execucoes, prompt curto
 #   N=5 sh medir.sh             # 5 execucoes
 #   TOKENS=2000 sh medir.sh     # prompt longo (~2000 tokens), cenario RAG
+#   TOKENS=8000 PROMPT_TOKENS=8161 sh medir.sh   # reaproveita a contagem
 #
 # ---------------------------------------------------------------------------
 # DUAS DEFESAS QUE O SCRIPT PRECISA TER, E POR QUE
@@ -100,11 +101,20 @@ p = json.load(open("/tmp/corpo-conta.json"))["prompt"]
 json.dump({"messages": [{"role": "user", "content": p}],
            "max_tokens": 1, "temperature": 0}, sys.stdout)
 ' > /tmp/conta.json
-PROMPT_TOKENS=$(postar /tmp/conta.json http://motor:8080/v1/chat/completions \
-  | python3 -c 'import json,sys; print(json.load(sys.stdin)["usage"]["prompt_tokens"])' \
-  2>/dev/null || echo 0)
+# PROMPT_TOKENS pode vir pronto do ambiente: com prompt de 8.000 tokens a
+# chamada de contagem paga um prefill inteiro (~16 min), e o tokenizador e o
+# mesmo nas duas fases -- com TOKENS=2000 as duas reportaram 2040 tokens. Entao
+# medir a Fase A e a Fase B no mesmo tamanho permite contar uma vez so.
+if [ -z "$PROMPT_TOKENS" ]; then
+  PROMPT_TOKENS=$(postar /tmp/conta.json http://motor:8080/v1/chat/completions \
+    | python3 -c 'import json,sys; print(json.load(sys.stdin)["usage"]["prompt_tokens"])' \
+    2>/dev/null || echo 0)
+  CONTAGEM="contados pelo motor"
+else
+  CONTAGEM="informados via PROMPT_TOKENS"
+fi
 
-echo "prompt: $([ "$TOKENS" = 0 ] && echo curto || echo "longo (alvo $TOKENS)") -- $PROMPT_TOKENS tokens contados pelo motor"
+echo "prompt: $([ "$TOKENS" = 0 ] && echo curto || echo "longo (alvo $TOKENS)") -- $PROMPT_TOKENS tokens $CONTAGEM"
 echo "nonce novo em cada execucao, para nao medir cache de prefixo"
 echo
 

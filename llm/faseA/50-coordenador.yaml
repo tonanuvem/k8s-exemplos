@@ -64,8 +64,11 @@ spec:
             # senao o node5 entra na medicao pela porta dos fundos.
             - "-ngl"
             - "99"
+            # 16.384 para a medicao de contexto longo, igual a Fase B: o
+            # prompt de teste e metade da janela, para nao mudar duas
+            # variaveis de uma vez na comparacao entre tamanhos.
             - "-c"
-            - "4096"
+            - "16384"
             - "-t"
             - "2"
           env:

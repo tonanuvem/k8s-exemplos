@@ -500,8 +500,34 @@ vale dizer antes de ligar:
   nativo com gramática.
 
 Então ficou **levantado e não ligado**. O caminho realista para um assistente
-local é um modelo pequeno dedicado (a escada de modelos tem 0,5B a 8B), não o
-30B distribuído que serve o `motor`.
+local é um modelo pequeno dedicado, não o 30B distribuído que serve o `motor`.
+
+### O que isso vira: Model Routing com dois motores, não um
+
+Isso converge com o item (b) dos entregáveis — *Model Routing* — que hoje só
+existe pela metade: o nó `classificar` do LangGraph já rotula
+`simples`/`complexo`, mas as duas rotas vão para o mesmo motor. A medição deu
+o argumento que faltava para completá-lo:
+
+| rota | motor | para quê |
+| :--- | :--- | :--- |
+| `simples` | **1 nó, modelo pequeno** | assistente do n8n, classificação, extração, respostas curtas |
+| `complexo` | 4 nós, `Qwen3-30B-A3B` em TP | análise, resumo longo, raciocínio |
+
+Dois critérios vão escolher o modelo pequeno, e **nenhum dos dois é tok/s**:
+
+1. **Janela de contexto.** O agente do n8n tem prompt de sistema longo e
+   histórico; com 4.096 tokens nada funciona. Precisa de 32k, e isso é barato
+   num modelo pequeno — o KV é proporcional ao tamanho do modelo.
+2. **Tool calling de verdade.** O `dllama-api` improvisa com injeção de prompt
+   e varredura de JSON. O `llama-server` tem *grammar* e `tools` nativos, então
+   a rota `simples` deve rodar em **`llama.cpp` num nó**, não em
+   `distributed-llama` — a engine que perdeu a comparação de inferência
+   distribuída é a certa para esta rota.
+
+Fica como fase seguinte, e ela fecha de uma vez três pendências: baseline de
+1 nó (que o plano de testes pede e ainda falta), Model Routing completo, e o
+assistente do n8n.
 
 ## O endpoint no IP privado sobreviveu a um stop/start real
 
@@ -653,6 +679,27 @@ Forneça os arquivos essenciais prontos para uso:
 - Módulo em Python usando **LangChain / LangGraph** consumindo o endpoint OpenAI-compatible com um fluxo padronizado (extração estruturada em JSON + resumo analítico), exposto também via API/Webhook para ser acionado pelo n8n.
 - Arquitetura e JSON base (ou passo a passo detalhado dos nós) de **workflows no n8n** cobrindo: (a) disparo em lote do benchmark + consolidação em relatório executivo, (b) roteamento inteligente por complexidade (*Model Routing*) e (c) tratamento de falhas com *Error Trigger* + *fallback* e etapa de *Human-in-the-Loop*.
 
+### Decidido: JSON no repositório, importado por CLI — não passo a passo na UI
+
+A imagem do n8n tem `n8n import:workflow` (confirmado em `n8n --help` na 2.50.3),
+então os fluxos entram versionados:
+
+```bash
+kubectl -n llm exec deploy/n8n -c n8n -- \
+  n8n import:workflow --separate --input=/models/n8n/fluxos/
+```
+
+A razão é o ciclo de vida do lab. Fluxo montado na UI vive no SQLite em
+`/models/n8n` — sobrevive a restart de pod, mas **morre no `destruir.sh`**, e
+aí cada aula recomeça clicando. JSON no repositório sobrevive a tudo e entra
+no `aplicar.sh`.
+
+Ressalva: o JSON do n8n carrega `typeVersion` por nó e é sensível a versão.
+Os fluxos serão gerados contra a **2.50.3**, que é a imagem fixada no
+[`fase2/30-n8n.yaml`](fase2/30-n8n.yaml), e um upgrade de imagem pede
+reconferência. O passo a passo na UI entra como **apêndice** do material de
+aula — lá o objetivo é o aluno entender os nós, não reproduzir o ambiente.
+
 ## 3. Plano de Testes e Cenários de Stress
 Crie um roteiro reproduzível cobrindo:
 - **Baseline vs. Distribuído:** Modelo menor em 1 nó vs. modelo maior distribuído em 2 e 4 nós.
@@ -660,14 +707,78 @@ Crie um roteiro reproduzível cobrindo:
 - **Teste de Caos / Resiliência:** Derrubar 1 pod worker durante a geração de tokens e medir o comportamento no LangGraph e o acionamento do *Error Trigger* / *fallback* no n8n.
 - **Concorrência:** 1, 2 e 4 requisições simultâneas.
 
+### Estado deste roteiro em 28/11/2026
+
+| cenário | estado |
+| :--- | :--- |
+| Distribuído 4 nós, PP e TP | **medido** (Fases A e B) |
+| Escalabilidade de contexto | **medido** em ~46 e 2.040 tokens; 8.000 em andamento |
+| Baseline de 1 nó | não feito — é o que falta para dimensionar o ganho |
+| Distribuído em 2 nós | não feito (daria a curva de escalonamento 2 → 4) |
+| Caos / resiliência | não feito |
+| Concorrência | não feito — e é o cenário de sala de aula de verdade |
+
+O harness é o [`medir.sh`](medir.sh), com duas defesas que a primeira rodada
+não tinha: **nonce** contra cache de prefixo e `prompt_tokens` lido do motor.
+A consolidação em CSV/Markdown pedida no item 4 ainda não existe.
+
+Duas correções ao roteiro original, vindas da medição:
+
+1. **Os tamanhos de contexto do plano são pequenos demais para separar as
+   engines.** Em 512 ou 2.048 tokens a diferença de prefill entre PP e TP é de
+   poucos pontos percentuais. O que separa é a **degradação da geração** com
+   contexto, e ela só aparece de 2.000 tokens para cima.
+2. **"Impacto no TTFT" não é o indicador mais importante do contexto longo.**
+   O prefill se paga uma vez; a queda de tok/s vale para cada token da resposta.
+
 ## 4. Indicadores de Qualidade e Métricas (KPIs)
-Defina uma suíte de coleta de métricas (com script Python para consolidar em CSV/Markdown) avaliando:
+
+### Linha de base medida (28/11/2026) — `Qwen3-30B-A3B` 4 bits, 4x `r5.large`
+
+Todo número abaixo com nonce anti-cache, `temperature=0`, raciocínio desligado,
+`prompt_tokens` contado pelo motor, pelo caminho n8n → LangGraph → `motor:8080`.
+
+| KPI | PP (`llama.cpp` RPC) | TP (`distributed-llama`) |
+| :--- | ---: | ---: |
+| TPS, prompt ~46 tokens | 4,01 tok/s | **5,79 tok/s** |
+| TPS, prompt 2.040 tokens | 1,91 tok/s | **4,93 tok/s** |
+| TTFT, prompt ~46 tokens | 7,6 s | **5,0 s** |
+| TTFT, prompt 2.040 tokens | **227,9 s** | 239,2 s |
+| prefill por token, ~46 | 162 ms | **111 ms** |
+| prefill por token, 2.040 | **111 ms** | 118 ms |
+| RAM por nó de inferência | 4,4–4,9 GiB | 4,3 GiB (worker) / 9,2 GiB (root) |
+| RAM somada | 17,6 GiB | 19,7 GiB |
+| CPU por nó em inferência | 0,25–1,23 núcleo | 1,61–1,97 núcleo |
+| Máquinas ocupadas | 5 | 4 |
+
+Leituras diretas destes números, para a matriz de decisão:
+
+- **Nenhum cenário medido favorece PP.** A matriz não precisa de pesos para
+  esta linha: TP ganha geração nos dois tamanhos, empata prefill e usa uma
+  máquina menos.
+- **A ocupação de CPU explica o resto.** PP deixa cada rank em ~0,4 núcleo
+  porque o token atravessa os nós em sequência; TP mantém ~1,9. É o mesmo
+  hardware entregando 4× mais trabalho útil.
+- **O gargalo prático não é tok/s, é prefill.** 2.040 tokens custam ~4 min
+  antes do primeiro token nas duas engines. Para RAG, isso domina a
+  experiência, e nenhuma escolha de paralelismo resolve — só prompt menor,
+  cache de prefixo ou modelo menor.
+
+### Suíte completa (ainda a fazer)
+
+Script Python para consolidar em CSV/Markdown avaliando:
 - **Performance:** `TTFT` (Time to First Token), `TPS` (Tokens/s) e `Latência E2E`.
 - **Infraestrutura:** Consumo de RAM por nó (equilíbrio do particionamento), uso de CPU (%) e tráfego de rede entre nós.
 - **Qualidade:** Taxa de sucesso em *Structured Output* (JSON válido), taxa de erros HTTP/Timeouts e determinismo (`temperature=0`).
 - **Visão Executiva / FinOps:** Custo estimado por 1 milhão de tokens e tabela comparativa de viabilidade (custo de múltiplos nós CPU vs. viabilidade prática de latência). **Linha obrigatória:** o mesmo custo/1M tokens para `1x g6f.large` (GPU fracionada), que é a referência contra a qual o cluster de CPU tem de se justificar. Os preços on-demand precisam vir da calculadora da AWS: a `pricing:GetProducts` é negada pela policy do lab.
 
 ## 5. Matriz de Decisão Final
+
+**Parcialmente decidida.** Entre as duas engines de inferência distribuída, o
+`distributed-llama` ganha em tudo que foi medido (ver KPIs acima). O que falta
+para a matriz fechar não é mais TP contra PP: é **1 nó contra 4 nós**, que é a
+pergunta de viabilidade, e o custo/1M tokens contra `1x g6f.large`.
+
 Gere um template de tabela comparativa com pesos (Facilidade de Deploy no K8s, Velocidade em CPU, Tolerância a Falhas, Maturidade da API OpenAI-Compatible, Integração com n8n/LangGraph) para embasar a decisão técnica e executiva.
 
 # Restrições Obrigatórias (Ambiente AWS Academy)

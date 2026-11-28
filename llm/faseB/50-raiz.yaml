@@ -76,10 +76,16 @@ spec:
             - "q80"
             - "--nthreads"
             - "2"
-            # Mesma janela da Fase A (-c 4096), senao o KV cache muda de
-            # tamanho e a RAM por no deixa de ser comparavel.
+            # Mesma janela da Fase A, senao o KV cache muda de tamanho e a RAM
+            # por no deixa de ser comparavel.
+            #
+            # 16.384 para a medicao de contexto longo: o prompt de teste e
+            # metade da janela (8.000 em 16.384, como era 2.040 em 4.096), para
+            # que a comparacao entre tamanhos nao mude duas variaveis de uma
+            # vez. O KV do Qwen3-30B-A3B e barato -- 4 KV heads, ~96 KB por
+            # token em f16 -- entao 16k custa ~1,5 GiB repartido entre 4 nos.
             - "--max-seq-len"
-            - "4096"
+            - "16384"
             # --workers consome todos os argumentos seguintes que nao comecam
             # com '-', entao TEM de ser o ultimo. Nomes de Service funcionam:
             # a conexao do root usa getaddrinfo().
