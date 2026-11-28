@@ -1,0 +1,170 @@
+# FASE C -- o MESMO modelo em 1 no e em 4 nos.
+#
+# Esta e a comparacao que o plano de testes pede desde o inicio ("Baseline vs.
+# Distribuido") e que nunca tinha sido feita, porque o Qwen3-30B-A3B das Fases
+# A e B nao cabe num r5.large. Com o Qwen3-8B (4,68 GiB) cabe, e a pergunta
+# "distribuir vale a pena?" finalmente tem como ser respondida.
+#
+# Os dois Deployments abaixo sao gerados do MESMO molde e diferem em exatamente
+# duas coisas: a presenca de --rpc e o -ngl. Tudo mais -- modelo, janela,
+# threads por processo, imagem, caminho de rede -- e identico, senao a
+# comparacao mede outra coisa.
+#
+#   motor-fase-c1   node5, sozinho          2 threads de calculo no total
+#   motor-fase-c4   node5 + rank1..rank4    8 threads de calculo no total
+#
+# Ou seja: o lado de 4 nos tem 4x a CPU. Se ele nao ganhar 4x, a diferenca e o
+# custo de distribuir -- que e exatamente o numero que falta no projeto.
+#
+# Os ranks sao os MESMOS da Fase A: o ggml-rpc-server nao sabe de modelo
+# nenhum, so empresta CPU e RAM. Entao a Fase C reaproveita faseA/40-ranks.yaml
+# sem alterar uma linha -- o que tambem e uma pequena prova de que a arquitetura
+# de ranks e independente do modelo.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: motor-fase-c1
+  namespace: llm
+  labels: { app: motor, fase: c1 }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: motor, fase: c1 }
+  template:
+    metadata:
+      labels: { app: motor, fase: c1 }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node5
+      initContainers:
+        - name: baixar-binarios
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - >
+              cd /opt/llama &&
+              curl -sL https://github.com/ggml-org/llama.cpp/releases/download/b12818/llama-b12818-bin-ubuntu-x64.tar.gz
+              | tar xz --strip-components=1 &&
+              test -x llama-server && test -f libggml-rpc.so
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+      containers:
+        - name: llama-server
+          # Mesmo build b12818 da Fase A, inclusive no lado de 1 no: o
+          # binario tem de ser o mesmo para a comparacao nao medir build.
+          image: ghcr.io/ggml-org/llama.cpp:server@sha256:535b0b2eb8e184668698ebe8204f86ed5e57825965fc5b81b9992c556822e6b9
+          command: ["/opt/llama/llama-server"]
+          args:
+            - "--host"
+            - "0.0.0.0"
+            - "--port"
+            - "8080"
+            - "-m"
+            - "/models/gguf/Qwen3-8B-Q4_K_M.gguf"
+            - "--alias"
+            - "qwen3-8b"
+            # SEM --rpc: as 36 camadas ficam aqui, no node5. Nao precisa de
+            # -ngl, que so existe para offload de backend; sem GPU e sem RPC
+            # tudo roda na CPU local de qualquer forma.
+            - "-c"
+            - "16384"
+            - "-t"
+            - "2"
+          env:
+            - { name: LD_LIBRARY_PATH, value: /opt/llama }
+          ports:
+            - { name: http, containerPort: 8080 }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            failureThreshold: 60
+          resources:
+            requests: { cpu: 1000m, memory: 2Gi }
+            limits:   { memory: 12Gi }
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+            - { name: models, mountPath: /models, readOnly: true }
+      volumes:
+        - name: bin
+          emptyDir: {}
+        - name: models
+          hostPath: { path: /models, type: Directory }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: motor-fase-c4
+  namespace: llm
+  labels: { app: motor, fase: c4 }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: motor, fase: c4 }
+  template:
+    metadata:
+      labels: { app: motor, fase: c4 }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node5
+      initContainers:
+        - name: baixar-binarios
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - >
+              cd /opt/llama &&
+              curl -sL https://github.com/ggml-org/llama.cpp/releases/download/b12818/llama-b12818-bin-ubuntu-x64.tar.gz
+              | tar xz --strip-components=1 &&
+              test -x llama-server && test -f libggml-rpc.so
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+      containers:
+        - name: llama-server
+          # Mesmo build b12818 da Fase A, inclusive no lado de 1 no: o
+          # binario tem de ser o mesmo para a comparacao nao medir build.
+          image: ghcr.io/ggml-org/llama.cpp:server@sha256:535b0b2eb8e184668698ebe8204f86ed5e57825965fc5b81b9992c556822e6b9
+          command: ["/opt/llama/llama-server"]
+          args:
+            - "--host"
+            - "0.0.0.0"
+            - "--port"
+            - "8080"
+            - "-m"
+            - "/models/gguf/Qwen3-8B-Q4_K_M.gguf"
+            - "--alias"
+            - "qwen3-8b"
+            # Os 4 ranks da Fase A entram como devices. -ngl 99 manda TODAS
+            # as camadas para eles, para que o node5 nao compute e a
+            # comparacao seja "2 threads aqui" contra "8 threads lá".
+            - "--rpc"
+            - "rank1:50052,rank2:50052,rank3:50052,rank4:50052"
+            - "-ngl"
+            - "99"
+            - "-c"
+            - "16384"
+            - "-t"
+            - "2"
+          env:
+            - { name: LD_LIBRARY_PATH, value: /opt/llama }
+          ports:
+            - { name: http, containerPort: 8080 }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            failureThreshold: 60
+          resources:
+            requests: { cpu: 1000m, memory: 2Gi }
+            limits:   { memory: 12Gi }
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+            - { name: models, mountPath: /models, readOnly: true }
+      volumes:
+        - name: bin
+          emptyDir: {}
+        - name: models
+          hostPath: { path: /models, type: Directory }

@@ -554,6 +554,50 @@ De quebra, o Kubernetes convergiu sozinho para o estado desejado: a Fase B
 estava escalada para 1 quando o lab caiu, e voltou de pé — pesos redistribuídos
 pelos 3 workers — sem ninguém mandar.
 
+# Fase C preparada: 1 nó contra 4 nós, mesmo modelo (28/11/2026)
+
+Manifests em [`faseC/`](faseC). **Montada e não rodada** — o 8k estava medindo
+e duas baterias ao mesmo tempo contaminariam as duas.
+
+É o "Baseline vs. Distribuído" que o plano de testes pede desde o início e que
+nunca foi feito, por um motivo concreto: o `Qwen3-30B-A3B` das Fases A e B
+**não cabe num `r5.large`**, então com ele a pergunta "distribuir vale a pena?"
+não tem como ser respondida — distribuir é a única opção.
+
+O `Qwen3-8B` (denso, **4,68 GiB** em Q4_K_M) resolve isso: cabe em um nó com
+folga para KV de 16k *e* distribui em 4. Mesma família Qwen3 do modelo das
+Fases A e B, então tokenizador, template e comportamento híbrido são os mesmos
+— a comparação isola **tamanho e topologia**, não família de modelo.
+
+| variante | onde | threads de cálculo |
+| :--- | :--- | ---: |
+| `motor-fase-c1` | node5, sozinho | 2 |
+| `motor-fase-c4` | node5 + rank1..rank4 | 8 |
+
+Os dois Deployments saem do mesmo molde e diferem em **exatamente duas coisas**:
+a presença de `--rpc` e o `-ngl`. O lado de 4 nós tem 4× a CPU; se não ganhar
+4×, a diferença é o custo de distribuir — que é o número que falta no projeto.
+
+Detalhe que vale como prova de arquitetura: a Fase C reaproveita
+[`faseA/40-ranks.yaml`](faseA/40-ranks.yaml) **sem alterar uma linha**. O
+`ggml-rpc-server` não sabe de modelo nenhum, só empresta CPU e RAM.
+
+## Previsão registrada antes de medir
+
+Para o teste valer como teste, e não como confirmação do que já se acredita:
+
+| | previsão | raciocínio |
+| :--- | ---: | :--- |
+| 4 nós, geração | ~1,8–2,2 tok/s | escala dos 4,93–5,79 tok/s medidos com 3B ativos, para 8B ativos |
+| 1 nó, geração | **próximo disso, ou melhor** | sem sincronismo por camada e sem fatiar matmul em 4 |
+
+Se o lado de 1 nó empatar ou ganhar, a conclusão é forte e desconfortável:
+**distribuir só se justifica quando o modelo não cabe**, e toda a complexidade
+de RPC/TP é um imposto pago pela RAM, não um ganho de velocidade. Se o lado de
+4 nós ganhar com folga, o oposto. Em qualquer dos casos é o número que decide
+a arquitetura da rota `simples` — e, por consequência, se um assistente em
+sala de aula roda em um nó ou precisa do cluster.
+
 # Modelos Open-Source a Testar
 
 Seleção feita contra **RAM útil medida** (t2.large: 6,0 GiB/nó; r5.large:

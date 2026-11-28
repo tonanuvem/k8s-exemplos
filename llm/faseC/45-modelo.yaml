@@ -1,0 +1,61 @@
+# Baixa o Qwen3-8B (denso, 4,68 GiB em Q4_K_M) para /models no node5.
+#
+# Por que ESTE modelo para a Fase C:
+#
+# 1. Cabe em UM r5.large (4,68 GiB em 14,3 GiB uteis, com folga para KV de
+#    16k) E distribui em 4 nos. E a unica forma de medir 1 no contra 4 nos
+#    com o MESMO modelo -- o Qwen3-30B-A3B das Fases A e B nao cabe em um no,
+#    entao com ele a comparacao "distribuir vale a pena?" e impossivel.
+# 2. Mesma familia Qwen3 do modelo das Fases A e B, entao o tokenizador, o
+#    template de chat e o comportamento hibrido de raciocinio sao os mesmos.
+#    A comparacao isola TAMANHO e TOPOLOGIA, nao familia de modelo.
+# 3. Denso, nao MoE. Serve de contraprova do argumento "MoE muda tudo em CPU":
+#    8B densos ativam 8B por token contra 3B do MoE de 30B.
+#
+# Previsao a registrar ANTES de medir, para o teste valer como teste:
+# a 4,93-5,79 tok/s com 3B ativos em 4 nos, 8B ativos deveriam dar
+# ~1,8-2,2 tok/s em 4 nos. Em 1 no, sem sincronismo e sem fatiar matmul,
+# o palpite e que fique PROXIMO disso ou melhor -- e e justamente isso que
+# decide se distribuir vale a pena para modelo que cabe num no.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: baixar-modelo-8b
+  namespace: llm
+spec:
+  backoffLimit: 6
+  template:
+    spec:
+      restartPolicy: OnFailure
+      nodeSelector:
+        kubernetes.io/hostname: node5
+      # /models e 1000:1000 com 0755 e a imagem do curl roda como uid 100.
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+      containers:
+        - name: baixar
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              D=/models/gguf
+              A="$D/Qwen3-8B-Q4_K_M.gguf"
+              ESPERADO=5027783488
+              mkdir -p "$D"
+              ATUAL=$(stat -c %s "$A" 2>/dev/null || echo 0)
+              if [ "$ATUAL" = "$ESPERADO" ]; then
+                echo "ja baixado: $A ($ATUAL bytes)"; exit 0
+              fi
+              echo "baixando (atual: $ATUAL de $ESPERADO bytes)..."
+              curl -fsSL -C - -o "$A" \
+                https://huggingface.co/Qwen/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf
+              FINAL=$(stat -c %s "$A")
+              test "$FINAL" = "$ESPERADO" || { echo "tamanho errado: $FINAL"; exit 1; }
+              echo "ok: $FINAL bytes"
+          volumeMounts:
+            - { name: models, mountPath: /models }
+      volumes:
+        - name: models
+          hostPath: { path: /models, type: Directory }
