@@ -1,0 +1,36 @@
+# Fila de testes. Formato:  <id>|<comando>
+#
+# O executar.sh rele este arquivo a cada volta, entao da para ACRESCENTAR
+# tarefas com ele rodando -- as novas entram no fim.
+#
+# Tarefa que termina bem deixa estado/<id>.ok e nao repete. Se o lab expirar
+# no meio, relancar o executor continua de onde parou.
+#
+# Uma por vez, de proposito: duas baterias simultaneas contaminam as duas.
+
+# 1. Espera a corrente em voo (8k nas duas fases, controle de janela e Fase C)
+#    terminar. Lancada antes da fila existir; a fila so assume depois dela.
+00-aguardar-corrente|sh -c 'I=0; while [ $I -lt 240 ]; do grep -q "FIM DA FASE C" ~/fasec.log 2>/dev/null && exit 0; I=$((I+1)); sleep 60; done; echo "corrente nao terminou em 4h"; exit 1'
+
+# 2. Concorrencia em PP com slots. Precisa do motor-fase-d (-np 4) e dos
+#    ranks da Fase A no ar.
+10-concorrencia-pp|sh -c 'for d in motor motor-fase-a motor-fase-b motor-fase-c1 motor-fase-c4; do kubectl -n llm scale deploy/$d --replicas=0 2>/dev/null; done; for i in 1 2 3; do kubectl -n llm scale deploy/dworker$i --replicas=0 2>/dev/null; done; for i in 1 2 3 4; do kubectl -n llm scale deploy/rank$i --replicas=1; done; for i in 1 2 3 4; do kubectl -n llm rollout status deploy/rank$i --timeout=900s; done; kubectl apply -f ~/faseD/50-pp-paralelo.yaml; kubectl -n llm rollout status deploy/motor-fase-d --timeout=1200s; sh ~/concorrencia.sh'
+
+# 3. Mesmo teste em PP com UM slot, para isolar o efeito do batching.
+#    E a Fase A original: mesma topologia, mesmo modelo, -np ausente.
+20-concorrencia-pp-1slot|sh -c 'kubectl -n llm scale deploy/motor-fase-d --replicas=0; kubectl -n llm scale deploy/motor-fase-a --replicas=1; kubectl -n llm rollout status deploy/motor-fase-a --timeout=1200s; sh ~/concorrencia.sh'
+
+# 4. Concorrencia em TP. Previsao: vazao plana, porque o dllama-api e serial.
+30-concorrencia-tp|sh -c 'kubectl -n llm scale deploy/motor-fase-a --replicas=0; for i in 1 2 3 4; do kubectl -n llm scale deploy/rank$i --replicas=0; done; for i in 1 2 3; do kubectl -n llm scale deploy/dworker$i --replicas=1; done; for i in 1 2 3; do kubectl -n llm rollout status deploy/dworker$i --timeout=900s; done; kubectl -n llm scale deploy/motor-fase-b --replicas=1; kubectl -n llm rollout status deploy/motor-fase-b --timeout=1800s; sh ~/concorrencia.sh'
+
+# 5. Estado da rede depois de tudo: os contadores de burst do Nitro zeram no
+#    stop/start, entao medir no FIM da sessao e quando eles valem mais.
+40-rede|sh -c 'sh ~/rede.sh'
+
+# Acrescentar aqui. Candidatos acordados, na ordem:
+#   50-gemma-1no     gemma-4-12B QAT (6,50 GiB) em 1 no
+#   51-gemma-4nos    o mesmo em 4 nos  -> fecha o argumento denso x MoE
+#   60-gptoss        gpt-oss-120b MXFP4 (59,03 GiB) em 5 ranks PP
+#                    PENDENTE DE DECISAO: 5 ranks exigem usar o master como
+#                    rank (tirando o taint) ou colocar coordenador e rank no
+#                    mesmo no. Nao enfileirar antes de decidir.

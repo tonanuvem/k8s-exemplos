@@ -1,0 +1,5 @@
+# A fila produz estado e logs no master; o repositorio guarda so a ferramenta.
+logs/
+estado/
+resultados.csv
+resultados.md
