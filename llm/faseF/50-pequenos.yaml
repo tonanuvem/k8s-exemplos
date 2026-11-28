@@ -1,0 +1,150 @@
+# FASE F -- Qwen3-4B e Qwen3-1,7B em UM no (rota "simples" do assistente).
+#
+# Os dois Deployments sao identicos ao motor-fase-c1 da Fase C, trocando
+# APENAS o arquivo do modelo e o alias. Nenhum "--rpc", nenhum "-ngl": as
+# camadas ficam todas no node5. Isso mantem a comparacao em uma variavel so
+# -- tamanho do modelo -- contra os 1,90 tok/s medidos do Qwen3-8B em 1 no.
+#
+# O Service "motor" seleciona app=motor, entao UM motor por vez no ar. A fila
+# zera os outros antes de subir cada um.
+#
+# "-c 16384" se mantem mesmo nos modelos pequenos, para a janela nao ser uma
+# segunda variavel. O controle de janela da bateria de 28/11 mostrou que 16k
+# contra 2k nao custa geracao (100 contra 111 ms/token de prefill), e aqui o
+# KV e menor ainda: menos camadas e menos cabecas que no 8B.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: motor-fase-f4b
+  namespace: llm
+  labels: { app: motor, fase: f4b }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: motor, fase: f4b }
+  template:
+    metadata:
+      labels: { app: motor, fase: f4b }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node5
+      initContainers:
+        - name: baixar-binarios
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - >
+              cd /opt/llama &&
+              curl -sL https://github.com/ggml-org/llama.cpp/releases/download/b12818/llama-b12818-bin-ubuntu-x64.tar.gz
+              | tar xz --strip-components=1 &&
+              test -x llama-server && test -f libggml-rpc.so
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+      containers:
+        - name: llama-server
+          image: ghcr.io/ggml-org/llama.cpp:server@sha256:535b0b2eb8e184668698ebe8204f86ed5e57825965fc5b81b9992c556822e6b9
+          command: ["/opt/llama/llama-server"]
+          args:
+            - "--host"
+            - "0.0.0.0"
+            - "--port"
+            - "8080"
+            - "-m"
+            - "/models/gguf/Qwen3-4B-Q4_K_M.gguf"
+            - "--alias"
+            - "qwen3-4b"
+            # SEM --rpc: 4B de parametros ativos cabem folgados no node5.
+            - "-c"
+            - "16384"
+            - "-t"
+            - "2"
+          env:
+            - { name: LD_LIBRARY_PATH, value: /opt/llama }
+          ports:
+            - { name: http, containerPort: 8080 }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 60
+          resources:
+            requests: { cpu: 1000m, memory: 2Gi }
+            limits:   { memory: 8Gi }
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+            - { name: models, mountPath: /models, readOnly: true }
+      volumes:
+        - name: bin
+          emptyDir: {}
+        - name: models
+          hostPath: { path: /models, type: Directory }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: motor-fase-f17b
+  namespace: llm
+  labels: { app: motor, fase: f17b }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: motor, fase: f17b }
+  template:
+    metadata:
+      labels: { app: motor, fase: f17b }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node5
+      initContainers:
+        - name: baixar-binarios
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - >
+              cd /opt/llama &&
+              curl -sL https://github.com/ggml-org/llama.cpp/releases/download/b12818/llama-b12818-bin-ubuntu-x64.tar.gz
+              | tar xz --strip-components=1 &&
+              test -x llama-server && test -f libggml-rpc.so
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+      containers:
+        - name: llama-server
+          image: ghcr.io/ggml-org/llama.cpp:server@sha256:535b0b2eb8e184668698ebe8204f86ed5e57825965fc5b81b9992c556822e6b9
+          command: ["/opt/llama/llama-server"]
+          args:
+            - "--host"
+            - "0.0.0.0"
+            - "--port"
+            - "8080"
+            - "-m"
+            - "/models/gguf/Qwen3-1.7B-Q4_K_M.gguf"
+            - "--alias"
+            - "qwen3-1.7b"
+            # SEM --rpc: 1,7B de parametros ativos cabem folgados no node5.
+            - "-c"
+            - "16384"
+            - "-t"
+            - "2"
+          env:
+            - { name: LD_LIBRARY_PATH, value: /opt/llama }
+          ports:
+            - { name: http, containerPort: 8080 }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 60
+          resources:
+            requests: { cpu: 1000m, memory: 2Gi }
+            limits:   { memory: 8Gi }
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+            - { name: models, mountPath: /models, readOnly: true }
+      volumes:
+        - name: bin
+          emptyDir: {}
+        - name: models
+          hostPath: { path: /models, type: Directory }

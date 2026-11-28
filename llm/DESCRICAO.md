@@ -1009,15 +1009,49 @@ prever o custo de um modelo antes de baixar 60 GB.
 
 ### E o gemma em 4 nós é PIOR que em 1 nó
 
-| `gemma-4-12B`, prompt curto | 1 nó | 4 nós |
-| :--- | ---: | ---: |
-| geração | **1,26 tok/s** | 0,90 tok/s (**−29%**) |
-| prefill por token | **318 ms** | 400 ms |
+| `gemma-4-12B` | 1 nó | 4 nós | |
+| :--- | ---: | ---: | :--- |
+| geração, prompt curto (49 tok) | **1,26 tok/s** | 0,90 tok/s | **−29%** |
+| geração, 1.774 tokens | **1,08 tok/s** | 0,80 tok/s | **−26%** |
+| prefill, prompt curto | **318 ms/token** | 400 ms/token | 4 nós pior |
+| prefill, 1.774 tokens | **311 ms/token** | 413 ms/token | 4 nós pior |
+| TTFT, 1.774 tokens | **9 min 11 s** | 12 min 12 s | 4 nós pior |
 
-Na Fase C o `Qwen3-8B` em 4 nós ganhava 5%; o `gemma-4-12B` **perde 29%**.
+Os dois lados fecharam: **nenhuma das quatro medidas melhora ao distribuir.**
+Na Fase C o `Qwen3-8B` em 4 nós ganhava 5 a 9% na geração e só perdia no
+prefill; o `gemma-4-12B` perde nos dois, em prompt curto e em prompt longo.
 Então a conclusão da Fase C não só se mantém, endurece: distribuir um modelo
-que cabe não é neutro, é **negativo**, e o quanto depende do modelo. (O lado
-de prompt longo em 4 nós ainda estava medindo quando isto foi escrito.)
+que cabe não é neutro, é **negativo**, e o quanto depende do modelo.
+
+## Fase F — o degrau de baixo da escada, em medição
+
+A Fase C decidiu **onde** a rota `simples` do Model Routing roda: em 1 nó.
+Falta o **tamanho**. Os 1,90 tok/s do `Qwen3-8B` em um nó são uma palavra a
+cada meio segundo — legível, longe de conversa. Descendo a escada de parâmetros
+ativos a velocidade tem que subir, e a régua agora é instrumento de
+planejamento, não palpite.
+
+Previsão registrada **antes** de medir, escalando os 1,90 tok/s por ativos:
+
+| modelo | ativos | arquivo (Q4_K_M) | previsão |
+| :--- | ---: | ---: | ---: |
+| `Qwen3-8B` (Fase C) | 8B | 4,68 GiB | — medido: 1,90 tok/s |
+| `Qwen3-4B` | 4B | 2,33 GiB | **~3,8 tok/s** |
+| `Qwen3-1,7B` | 1,7B | 1,03 GiB | **~8,9 tok/s** |
+
+Onde esta previsão pode falhar, dito antes do resultado: no gemma a régua
+subiu de 8B para 12B e acertou na casa decimal, mas **aqui ela extrapola para
+baixo por um fator de 4,7**. Em modelo pequeno o custo fixo por token
+(amostragem, HTTP, tokenizador) deixa de ser desprezível diante do matmul,
+então o medido deve ficar *abaixo* da previsão. Se ficar acima, a régua
+subestima algo e precisa de revisão.
+
+Os dois em **Q4_K_M**, o mesmo quant da Fase C, de propósito: trocar o quant
+trocaria os bytes por peso, e em CPU é a banda de memória que manda. O
+repositório oficial `Qwen/Qwen3-1.7B-GGUF` só publica Q8_0 (1,8 GB em vez de
+1,03 GiB), por isso o 1,7B vem do `unsloth`.
+
+Manifestos em `faseF/`, tarefas `60`, `61` e `62` da fila.
 
 # Referência: quanto mais lento que ChatGPT, Gemini ou Claude?
 

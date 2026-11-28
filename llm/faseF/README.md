@@ -1,0 +1,66 @@
+# Fase F — o degrau de baixo da escada: `Qwen3-4B` e `Qwen3-1,7B` em 1 nó
+
+Esta fase não mexe na hipótese central do plano. Ela responde a pergunta
+prática: **existe um modelo nesta infraestrutura que sirva de assistente para
+alguém digitando numa aula?**
+
+A Fase C já decidiu *onde* ele roda. Distribuir um modelo que cabe num nó rende
+5 a 9% (`Qwen3-8B`) ou **piora** 26 a 29% (`gemma-4-12B`), sempre com prefill
+pior. Então a rota `simples` do Model Routing roda em **1 nó**, e o que falta é
+achar o tamanho.
+
+O que a Fase C deixou em aberto: `Qwen3-8B` em 1 nó dá **1,90 tok/s**. Isso é
+uma palavra a cada meio segundo — legível, mas longe de conversa. Descendo a
+escada de parâmetros ativos a velocidade tem que subir, e a questão é quanto.
+
+## Previsão registrada antes de medir
+
+Escalando por parâmetros ativos os 1,90 tok/s medidos do `Qwen3-8B`:
+
+| modelo | ativos | arquivo (Q4_K_M) | previsão |
+| :--- | ---: | ---: | ---: |
+| `Qwen3-8B` (Fase C) | 8B | 4,68 GiB | — (medido: 1,90 tok/s) |
+| `Qwen3-4B` | 4B | 2,33 GiB | **~3,8 tok/s** |
+| `Qwen3-1,7B` | 1,7B | 1,03 GiB | **~8,9 tok/s** |
+
+A régua de ativos acertou na casa decimal no `gemma-4-12B` (previu 1,25,
+mediu 1,26), mas ali o salto era de 8B para 12B. **Aqui ela extrapola para
+baixo por um fator de 4,7, e é onde tem mais chance de falhar:** em modelo
+pequeno o custo fixo por token (amostragem, HTTP, tokenizador) deixa de ser
+desprezível diante do matmul, então o medido deve ficar *abaixo* da previsão.
+Se ficar acima, a régua subestima algo e precisa de revisão.
+
+Os dois em **Q4_K_M**, o mesmo quant da Fase C, de propósito: a régua prevê por
+ativos, e trocar o quant troca os bytes por peso — em CPU é a banda de memória
+que manda. O repositório oficial `Qwen/Qwen3-1.7B-GGUF` só publica Q8_0 (1,8 GB
+em vez de 1,03 GiB), por isso o 1,7B vem do `unsloth`.
+
+## Resultados
+
+A medir — tarefas `60`, `61` e `62` da fila no master.
+
+## O que isso decide
+
+Se o 4B der ~3,8 tok/s, a rota do assistente fica com ele: **duas vezes a
+velocidade do 8B pela metade do arquivo**, e qualidade ainda defensável para
+tarefas de aula. Se só o 1,7B chegar a algo conversacional, a decisão passa a
+ser sobre qualidade, não sobre infraestrutura — e aí vale medir o que o modelo
+acerta, não quão rápido erra.
+
+O prefill é a outra metade, e nela não se deve esperar milagre: ele é
+aritmética bruta sobre o prompt inteiro, e o fator entre modelos é o mesmo da
+geração. Os 183 ms/token do 8B devem cair para ~90 e ~40, o que ainda deixa um
+prompt de 2.000 tokens em minutos, não em segundos. **Para assistente de aula,
+prompt curto é parte do projeto, não detalhe de uso.**
+
+## Rodar
+
+```sh
+sh aplicar.sh        # baixa os dois e mede os dois
+sh aplicar.sh 4b     # só o Qwen3-4B
+sh aplicar.sh 17b    # só o Qwen3-1,7B
+```
+
+Pela fila (é como foi rodado de verdade), as tarefas estão em
+`config/genai/fila/tarefas.txt` com os ids `60-pequenos-download`,
+`61-qwen3-4b-1no` e `62-qwen3-17b-1no`.

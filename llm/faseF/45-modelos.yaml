@@ -1,0 +1,76 @@
+# FASE F -- o degrau de baixo da escada: Qwen3-4B e Qwen3-1,7B em UM no.
+#
+# Esta fase responde a pergunta do assistente de aula, nao a hipotese central
+# do plano. A Fase C ja decidiu que a rota "simples" do Model Routing deve
+# rodar em 1 no, porque distribuir modelo que cabe rende de 5 a 9% (Qwen3-8B)
+# ou PIORA 26 a 29% (gemma-4-12B). O que falta e saber se existe um degrau
+# onde a latencia fica aceitavel para alguem digitando numa aula.
+#
+# Ambos em Q4_K_M, o MESMO quant do Qwen3-8B da Fase C. Isso e condicao para
+# a regua de parametros ativos valer: ela preve velocidade por ativos, e
+# trocar o quant troca os bytes por peso -- e a banda de memoria e que manda
+# em CPU. O repositorio oficial Qwen/Qwen3-1.7B-GGUF so publica Q8_0, que
+# teria 1,8 GB em vez de 1,1 GB; por isso o 1,7B vem do unsloth, que publica
+# Q4_K_M do mesmo modelo.
+#
+# PREVISAO REGISTRADA ANTES DE MEDIR, escalando por ativos os 1,90 tok/s
+# medidos do Qwen3-8B em 1 no (prompt curto):
+#
+#   Qwen3-4B    (4B ativos)   ~3,8 tok/s
+#   Qwen3-1,7B  (1,7B ativos) ~8,9 tok/s
+#
+# A regua acertou na casa decimal no gemma (previu 1,25, medido 1,26), mas
+# ali o salto era de 8B para 12B. Aqui ela extrapola para BAIXO por um fator
+# de 4,7, e e onde ela tem mais chance de falhar: em modelo pequeno o custo
+# fixo por token (amostragem, overhead de http, tokenizador) deixa de ser
+# desprezivel diante do matmul, entao o valor medido deve ficar ABAIXO da
+# previsao. Se ficar acima, a regua esta subestimando algo e precisa revisao.
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: baixar-modelos-pequenos
+  namespace: llm
+spec:
+  backoffLimit: 6
+  template:
+    spec:
+      restartPolicy: OnFailure
+      nodeSelector:
+        kubernetes.io/hostname: node5
+      # /models e 1000:1000 com 0755 e a imagem do curl roda como uid 100.
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+      containers:
+        - name: baixar
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              D=/models/gguf
+              mkdir -p "$D"
+              # Checagem de tamanho por arquivo: "curl -C -" num arquivo ja
+              # completo devolve HTTP 416 e mata o job com -f.
+              baixar() {
+                A="$D/$1"; ESPERADO=$2; URL=$3
+                ATUAL=$(stat -c %s "$A" 2>/dev/null || echo 0)
+                if [ "$ATUAL" = "$ESPERADO" ]; then
+                  echo "ja baixado: $1 ($ATUAL bytes)"; return 0
+                fi
+                echo "baixando $1 (atual: $ATUAL de $ESPERADO bytes)..."
+                curl -fsSL -C - -o "$A" "$URL"
+                FINAL=$(stat -c %s "$A")
+                test "$FINAL" = "$ESPERADO" || { echo "tamanho errado: $FINAL"; exit 1; }
+                echo "ok: $1 $FINAL bytes"
+              }
+              baixar Qwen3-4B-Q4_K_M.gguf 2497280256 \
+                https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf
+              baixar Qwen3-1.7B-Q4_K_M.gguf 1107409472 \
+                https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf
+          volumeMounts:
+            - { name: models, mountPath: /models }
+      volumes:
+        - name: models
+          hostPath: { path: /models, type: Directory }
