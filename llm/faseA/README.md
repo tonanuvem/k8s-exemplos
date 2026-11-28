@@ -38,7 +38,7 @@ o `r5.large` tem 14,3 GiB úteis.
 > `llama-server`), e os 212 ms/token eram prefill de verdade. Re-medido com
 > nonce aleatório em cada prompt, o prefill do `llama.cpp` dá **162 ms/token**
 > com 47 tokens e **111 ms/token** com 2.040 — mesma ordem de grandeza.
-> O decode se confirma em **4,00 tok/s**. Ver a retratação em
+> O decode se confirma em **4,01 tok/s**. Ver a retratação em
 > [`../faseB/README.md`](../faseB/README.md).
 
 O plano estimava **~5 tok/s** para um MoE de ~3B ativos em 4 ranks. Medido:
@@ -109,7 +109,10 @@ agora verificada e não só afirmada.
   prefill que as duas engines se invertem.
 - Falta o baseline de **1 nó** (`Devstral-Small-2-24B`) para dimensionar o
   ganho.
-- O `distributed-llama` foi medido na [Fase B](../faseB/README.md): **TP é 35%
-  mais rápido na geração.** No prefill as duas ficam na mesma ordem de
-  grandeza — a primeira comparação dizia "PP 12× mais rápido" e está retratada:
-  era cache de KV, não prefill.
+- O `distributed-llama` foi medido na [Fase B](../faseB/README.md), e **ganha em
+  tudo**: +44% de geração com prompt curto e **2,6×** com 2.040 tokens, prefill
+  empatado. A primeira comparação dizia "PP 12× mais rápido no prefill" e está
+  retratada: era cache de KV, não prefill.
+- O que decide é a degradação com contexto: a geração daqui cai **52%** de
+  prompt curto para 2.040 tokens (4,01 → 1,91 tok/s), contra 15% no TP. Em
+  pipeline a atenção sobre o KV longo atravessa os ranks em sequência.

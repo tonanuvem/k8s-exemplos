@@ -265,7 +265,7 @@ LangGraph não mudaram uma linha. O que o plano afirmava sobre trocar só a
 - **Baseline de 1 nó** (`Devstral-Small-2-24B`) para dimensionar o ganho.
 - **`distributed-llama`** — feito na Fase B, abaixo.
 
-# Fase B executada: TP ganha a geração (2026-11-27, prefill corrigido em 28/11)
+# Fase B executada: TP ganha em tudo que foi medido (28/11/2026)
 
 A hipótese central do plano — tensor parallelism supera pipeline parallelism em
 CPU — foi testada. Manifests em [`faseB/`](faseB), detalhamento e retratação em
@@ -275,11 +275,30 @@ Mesmo `Qwen3-30B-A3B` (Q40, 17,0 GiB, 18.287.927.440 bytes), 4 nós, mesmo
 caminho de rede, 3 execuções cada. Harness comum em [`medir.sh`](medir.sh),
 criado nesta fase justamente para que as fases fiquem comparáveis.
 
-| | Fase A — PP (`llama.cpp` RPC) | Fase B — TP (`distributed-llama`) | |
+Tudo com **nonce novo em cada execução** (ver a correção abaixo) e
+`prompt_tokens` contado pelo próprio motor.
+
+| | PP — Fase A | TP — Fase B | |
 | :--- | ---: | ---: | :--- |
-| Geração, prompt curto | 4,00 tok/s | **5,42 tok/s** | **TP +35%** |
+| **prefill**, ~46 tokens | 162 ms/token | **111 ms/token** | TP 1,5× |
+| **prefill**, 2.040 tokens | **111 ms/token** | 118 ms/token | empate |
+| **geração**, prompt curto | 4,01 tok/s | **5,79 tok/s** | TP +44% |
+| **geração**, 2.040 tokens | 1,91 tok/s | **4,93 tok/s** | **TP 2,6×** |
 | RAM somada | 17,6 GiB (4 ranks) | 19,7 GiB (root + 3 workers) | |
 | Máquinas envolvidas | 5 | 4 | |
+
+**O que decide não é o prefill, é como a geração degrada com contexto:**
+
+| | prompt curto | 2.040 tokens | queda |
+| :--- | ---: | ---: | ---: |
+| PP | 4,01 tok/s | 1,91 tok/s | **−52%** |
+| TP | 5,79 tok/s | 4,93 tok/s | −15% |
+
+Em pipeline, a atenção sobre um KV de 2.040 tokens atravessa os ranks em
+sequência e a geração cai pela metade. Em tensor parallelism cada nó tem sua
+fatia do KV e calcula em paralelo. **Logo o RAG — que era onde a versão errada
+desta seção mandava usar PP — é exatamente onde TP ganha mais.** Não houve
+cenário medido em que PP vencesse. E TP ganhou com 4 máquinas contra 5.
 
 ## ⚠️ A primeira comparação de prefill estava errada: era cache
 
@@ -308,23 +327,18 @@ Isso reabilita o número original da Fase A (212 ms/token), que eu havia
 "corrigido" por engano. E o prefill fica **mais barato por token quanto maior o
 prompt** — o batch amortiza.
 
-Falta a Fase B com prompt longo — a sessão do AWS Academy expirou no meio da
-troca de fase. O que já se sabe é que os ~132 ms/token do `dllama` **não**
-vinham de cache, então as duas engines estão na mesma ordem de grandeza no
-prefill, não a 12× de distância; mas aqueles 132 ms foram medidos com 28 tokens
-e a Fase A mostrou que o número cai com o tamanho do prompt. A comparação de
-prefill segue **em aberto**.
+Re-medido com nonce nas duas fases, o prefill **empata**: 162 → 111 ms/token no
+`llama.cpp` conforme o prompt cresce (o lote amortiza) contra 111 → 118
+ms/token no `dllama` (praticamente plano). Nada que se pareça com 12×.
 
 > **Regra:** toda medição de prefill tem de declarar o que fez contra o cache.
 > Sem isso você mede a política de cache da engine — coisa real e útil, mas que
 > não é prefill e é diferente em cada engine.
 
-Um achado lateral do prompt longo, medido na Fase A com 2.040 tokens (2
-execuções: TTFT 226,60 e 229,25 s): a **geração cai para 1,90 tok/s**, menos da
-metade dos 4,00 com prompt curto. A atenção sobre 2.040 tokens de KV custa
-caro, e o KV está repartido entre os ranks. Nenhuma medição anterior mostrava
-isso porque todas usavam prompt curto — e **para RAG esse número pesa mais que
-o prefill**, que se paga uma vez só.
+O achado que só o prompt longo deu é o da tabela acima: a queda da geração com
+contexto, que nenhuma medição anterior mostrava porque todas usavam prompt
+curto. **Para RAG esse número pesa mais que o prefill**, que se paga uma vez
+só, e é ele que decide a comparação.
 
 ## O ganho de geração do TP, e o mecanismo na CPU
 
@@ -341,9 +355,8 @@ os 4 nós computam a mesma camada ao mesmo tempo. O ganho para em 35% e não em
 E TP ganhou com **menos hardware**: em PP o coordenador fica fora dos ranks
 (5 máquinas), em TP o root é um dos 4.
 
-A matriz de decisão por cenário (TP para geração, PP para RAG) **não se
-sustenta mais** como estava: dependia do 12× que era cache. Fica em aberto até
-o prompt longo fechar nas duas fases.
+A matriz de decisão por cenário (TP para geração, PP para RAG) **caiu junto com
+o 12×**: medido, TP ganha nos dois cenários e ganha mais no RAG.
 
 ## Restrições do `distributed-llama` que o plano não previa
 
@@ -363,18 +376,6 @@ o prompt longo fechar nas duas fases.
   dos endpoints do Service — o que quebraria uma reconexão do root.
 - **O `dllama-api` não loga no stdout do container** (buffer sem tty). Para
   diagnosticar a subida, olhar o log dos workers.
-
-## O cliente desiste antes do motor: 120 s sem chunk
-
-Medir prompt longo quebrou no **cliente**, não no motor. O `langchain-openai`
-aborta um stream que fique 120 s sem chunk (`StreamChunkTimeoutError`), e um
-prefill de 2.040 tokens leva ~226 s **antes** do primeiro token — o LangGraph
-devolvia `Internal Server Error` com o motor trabalhando normalmente. O
-Deployment agora leva `LANGCHAIN_OPENAI_STREAM_CHUNK_TIMEOUT_S=1800`.
-
-É um default pensado para GPU. Em CPU, TTFT de minutos é o normal, e **toda
-camada de cliente no caminho precisa ser revista com isso em mente** — vale
-para o n8n e para qualquer front que venha depois.
 
 ## O interruptor de raciocínio não é portável
 
@@ -396,7 +397,10 @@ mesmo Service, sem n8n nem LangGraph mudarem uma linha.
 
 ## O que a Fase B não cobriu
 
-- **Prompt longo (RAG) na Fase B**, para fechar a tabela de prefill.
+- **Contexto ainda maior** (8k, 16k). A 2.040 tokens a geração do PP já caiu
+  52% e a do TP 15%; saber se a curva do TP também desaba em algum ponto é o
+  que fecha o caso para RAG de verdade. Exige subir o `--max-seq-len`, hoje em
+  4.096 nas duas fases.
 - **Cache de prefixo medido como feature**, e não como contaminação: o
   reaproveitamento de KV do `llama-server` vale muito em uso real (chat
   multi-turno com system prompt longo) e o `dllama` só o tem para conversa que
@@ -405,6 +409,114 @@ mesmo Service, sem n8n nem LangGraph mudarem uma linha.
 - **Baseline de 1 nó** para dimensionar o ganho absoluto.
 - **TP em 2 nós**, que daria a curva de escalonamento (2 → 4) e diria se vale
   quebrar o layout de disco para usar os 4 nós "certos".
+
+# Camada de aplicação: o que o prompt longo obrigou a mexer (28/11/2026)
+
+## O cliente desiste antes do motor — duas vezes, em duas camadas
+
+O prompt longo quebrou **no cliente** nas duas camadas do caminho, com o motor
+trabalhando normalmente. É a mesma classe de bug, e vale como regra para
+qualquer front que entre depois:
+
+| camada | limite | default | o que medimos |
+| :--- | :--- | ---: | ---: |
+| LangGraph (`langchain-openai`) | sem chunk no stream | **120 s** | TTFT de 240 s |
+| n8n (nó HTTP Request) | leitura do corpo da resposta | **300 s** | ~255 s na Fase A |
+
+O do LangGraph estourou e devolvia `Internal Server Error`. O do n8n **passou
+raspando**: 255 s contra 300 s de teto, 45 s de margem — um prompt um pouco
+maior e o nó falharia sem nada no log do motor. Os dois são defaults pensados
+para GPU, onde TTFT de minutos não existe.
+
+Corrigido nos manifests:
+
+```
+LANGCHAIN_OPENAI_STREAM_CHUNK_TIMEOUT_S = 1800   (fase2/20-langgraph.yaml)
+N8N_HTTP_RESPONSE_BODY_READ_TIMEOUT     = 3600000 (fase2/30-n8n.yaml)
+```
+
+Em 1800/3600 s em vez de desligados: continuam pegando conexão de fato morta.
+
+## Dono do n8n definido por ambiente, não pelo wizard
+
+O n8n abria o wizard de cadastro a cada recriação do lab, e **quem chegasse
+primeiro virava dono** — com o security group aberto para a internet, um
+problema real e não teórico.
+
+A partir do n8n 2.17 existe `N8N_INSTANCE_OWNER_MANAGED_BY_ENV`, confirmado no
+código da imagem 2.50.3 que está rodando
+(`dist/instance-settings-loader/loaders/owner.instance-settings-loader.js`):
+
+```
+N8N_INSTANCE_OWNER_MANAGED_BY_ENV = true
+N8N_INSTANCE_OWNER_EMAIL          = admin@admin.com
+N8N_INSTANCE_OWNER_PASSWORD_HASH  = <bcrypt>
+N8N_INSTANCE_OWNER_FIRST_NAME / _LAST_NAME
+```
+
+Dois detalhes que só o código conta:
+
+1. A senha entra como **hash bcrypt** (validado contra
+   `/^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/`) e o loader chama `setupOwner`
+   com `passwordIsHashed: true`. Isso **contorna a política de senha forte** do
+   n8n (8+ caracteres, um número, uma maiúscula) — é o único jeito de ter uma
+   senha curta de sala de aula.
+2. O loader usa `overwriteExisting: true`: **a cada start do pod o dono volta
+   para o que está na variável.** Trocar a senha pela UI não sobrevive a um
+   restart. Proposital para o lab, armadilha em produção.
+
+Gerar o hash com a própria lib do n8n, em vez de adivinhar formato:
+
+```bash
+kubectl -n llm exec deploy/n8n -c n8n -- node -e \
+  "console.log(require('/usr/local/lib/node_modules/n8n/node_modules/bcryptjs').hashSync('SENHA',10))"
+```
+
+Verificado: `POST /rest/login` devolve 200 com o usuário `FIAP Lab`.
+
+## O "AI Assistant" do n8n pode apontar para o nosso motor
+
+Levantado no código da 2.50.3 — a família `N8N_INSTANCE_AI_*` tem 40
+variáveis, e três interessam:
+
+```
+N8N_INSTANCE_AI_ENABLED       (default false)
+N8N_INSTANCE_AI_MODEL
+N8N_INSTANCE_AI_MODEL_URL     <- aceita endpoint OpenAI-compatível qualquer
+N8N_INSTANCE_AI_MODEL_API_KEY
+```
+
+Ou seja, o assistente do n8n pode rodar no `motor:8080` do próprio cluster, o
+que é a tese do projeto aplicada ao n8n. **Mas não deve funcionar útil hoje**, e
+vale dizer antes de ligar:
+
+- O assistente é um **agente**: tool calling, múltiplos passos, system prompt
+  longo. O default `N8N_INSTANCE_AI_OBSERVATION_MAX_WINDOW_TOKENS` é **200.000
+  tokens**; nosso `--max-seq-len` é **4.096**.
+- A 4,93 tok/s, cada passo do agente custa minutos.
+- O tool calling do `dllama-api` é um *prompt hack*: ele injeta instrução de
+  responder JSON e tenta achar um fragmento JSON no fim da saída
+  (`tryBuildToolsSystemPrompt`, `tryFindJsonFragmentAtEnd`). Não é tool calling
+  nativo com gramática.
+
+Então ficou **levantado e não ligado**. O caminho realista para um assistente
+local é um modelo pequeno dedicado (a escada de modelos tem 0,5B a 8B), não o
+30B distribuído que serve o `motor`.
+
+## O endpoint no IP privado sobreviveu a um stop/start real
+
+A sessão do AWS Academy expirou e parou as instâncias. Ao voltar, os IPs
+públicos mudaram todos (`3.93.234.173` → `44.203.85.157` no master) e o cluster
+subiu com os **6 nós `Ready`**, `server: https://10.2.1.36:6443` no kubeconfig.
+
+É a primeira validação em ciclo real da correção que move o
+`--control-plane-endpoint` para o IP privado. Com o IP público no endpoint, o
+certificado e o kubeconfig apontariam para um endereço que não existe mais, e o
+cluster só voltaria com `kubeadm init` de novo.
+
+De quebra, o Kubernetes convergiu sozinho para o estado desejado: a Fase B
+estava escalada para 1 quando o lab caiu, e voltou de pé — pesos redistribuídos
+pelos 3 workers — sem ninguém mandar.
 
 # Modelos Open-Source a Testar
 

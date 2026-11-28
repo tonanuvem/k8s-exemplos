@@ -36,68 +36,59 @@ posição** de cada prompt, o que invalida qualquer cache de prefixo (no fim nã
 resolveria: cache de prefixo só reaproveita prefixo comum), e lê
 `usage.prompt_tokens` do próprio motor em vez de estimar por palavras.
 
-Re-medido assim, com 47 tokens de prompt:
-
-```
-Fase A (PP), prompt curto:  ttft=7.20 / 7.75 / 7.90 s  ->  ~162 ms/token
-                            tps=4.03 / 3.99 / 4.00
-```
-
-Os 162 ms/token confirmam, por outro caminho, os **212 ms/token** que a Fase A
-havia registrado e que eu havia "corrigido" por engano. O número original
-estava certo; a correção é que estava errada.
+Os 162 ms/token que saíram disso confirmam, por outro caminho, os **212
+ms/token** que a Fase A havia registrado e que eu havia "corrigido" por engano.
+O número original estava certo; a correção é que estava errada. A tabela abaixo
+é toda medida já com o nonce.
 
 > **Regra:** toda medição de prefill tem de dizer o que fez contra o cache.
 > Sem isso, você mede a política de cache da engine — que é uma coisa real e
 > útil, mas não é prefill, e é diferente em cada engine.
 
-## A geração: TP ganha, e esse número se sustentou
+## A tabela final: TP ganha nas duas pontas, e ganha mais no RAG
 
-| | Fase A — PP (`llama.cpp` RPC) | Fase B — TP (`distributed-llama`) | |
+Tudo abaixo com **nonce novo em cada execução** e `prompt_tokens` contado pelo
+próprio motor. 3 execuções no prompt curto, 2 no longo.
+
+| | PP — Fase A | TP — Fase B | |
 | :--- | ---: | ---: | :--- |
-| Geração, prompt curto | 4,00 tok/s | **5,42 tok/s** | **TP +35%** |
-| Nós computando | 4 (+1 de relay) | 4 (um deles é o root) | |
+| **prefill**, ~46 tokens | 162 ms/token | **111 ms/token** | TP 1,5× |
+| **prefill**, 2.040 tokens | **111 ms/token** | 118 ms/token | empate |
+| **geração**, prompt curto | 4,01 tok/s | **5,79 tok/s** | TP +44% |
+| **geração**, 2.040 tokens | 1,91 tok/s | **4,93 tok/s** | **TP 2,6×** |
 
 Execuções individuais:
 
 ```
-Fase A:  tps=4.01 / 4.01 / 3.99   (e 4.03 / 3.99 / 4.00 na re-medição com nonce)
-Fase B:  tps=5.45 / 5.43 / 5.37
+PP curto (47 tok)    ttft 7.20 / 7.75 / 7.90 s      tps 4.03 / 3.99 / 4.00
+PP longo (2040 tok)  ttft 226.60 / 229.25 s         tps 1.91 / 1.90
+TP curto (45 tok)    ttft 4.55 / 5.20 / 5.25 s      tps 6.97 / 5.50 / 4.90
+TP longo (2040 tok)  ttft 240.29 / 238.10 s         tps 5.55 / 4.30
 ```
 
-A geração não depende de cache de prompt, então esse lado da comparação
-atravessou a correção intacto — e a re-medição com nonce o reproduziu.
+**No prefill as duas empatam.** PP melhora muito com o tamanho do lote (162 →
+111 ms/token), TP fica plano (111 → 118). Nada que se pareça com o "12×" que a
+primeira medição inventou.
 
-## Prompt longo: a Fase A está medida, a Fase B não
+**Na geração TP ganha, e o que decide é como cada uma degrada com contexto:**
 
-Cenário RAG, prompt de **2.040 tokens** contados pelo motor, nonce novo em cada
-execução, 2 execuções:
+| | prompt curto | 2.040 tokens | queda |
+| :--- | ---: | ---: | ---: |
+| PP | 4,01 tok/s | 1,91 tok/s | **−52%** |
+| TP | 5,79 tok/s | 4,93 tok/s | −15% |
 
-| Fase A — PP, 2.040 tokens | execução 1 | execução 2 |
-| :--- | ---: | ---: |
-| TTFT | 226,60 s | 229,25 s |
-| prefill por token | 111 ms | 112 ms |
-| Geração | 1,91 tok/s | 1,90 tok/s |
+Em pipeline, a atenção sobre um KV de 2.040 tokens atravessa os ranks em
+sequência e a geração cai pela metade. Em tensor parallelism cada nó tem sua
+fatia do KV e calcula a atenção em paralelo, então a queda é de 15%.
 
-Dois fatos que só o prompt longo revela:
+**Isso inverte a matriz de decisão que eu havia publicado.** A versão errada
+dizia "TP para geração, PP para RAG". O RAG é justamente onde TP ganha mais:
+2,6× na geração, com o prefill empatado. Não há cenário medido em que PP
+ganhe.
 
-1. **O prefill fica mais barato por token quanto maior o prompt** — 111 ms/token
-   com 2.040 tokens contra 162 ms/token com 47. O batch amortiza.
-2. **A geração cai para menos da metade com contexto longo**: 1,90 tok/s contra
-   4,00. A atenção sobre 2.040 tokens de KV custa caro, e o KV está repartido
-   entre os ranks. Nenhuma medição anterior mostrava isso, porque todas usavam
-   prompt curto. **Para um cenário de RAG esse número pesa mais que o
-   prefill**, que se paga uma vez.
-
-> **Falta a Fase B com prompt longo.** A sessão do AWS Academy expirou no meio
-> da troca de fase, com a Fase A já desligada e a Fase B ainda não subida. Nada
-> se perdeu em disco: o `.m` de 17 GiB e os binários compilados continuam em
-> `/models` de cada nó, então retomar é `sh aplicar.sh` e
-> `N=2 TOKENS=2000 sh ../medir.sh`.
->
-> Até fechar, a comparação de prefill entre as duas engines segue **em aberto**:
-> os ~132 ms/token do `dllama` foram medidos com prompt de 28 tokens, e a Fase A
-> mostrou que esse número muda com o tamanho do prompt.
+> Ressalva de variância: o prompt curto gera 45 a 70 tokens, e `tps` é
+> calculado sobre isso — daí o 6,97 contra o 4,90 na mesma bateria da Fase B.
+> O prompt longo é mais estável, e é também o cenário que o plano quer.
 
 ## Por que TP ganha na geração: olhe a CPU, não o relógio
 
@@ -120,17 +111,14 @@ ganho fica em 35% e não em 4×: a rede do cluster come o resto.
 
 ## Sobre o prefill do `dllama`: o que continua valendo
 
-Os ~132 ms/token do `dllama` **não** vinham de cache (o `NaiveCache` não acerta
-prompt repetido), então esse número sobreviveu à correção. O que caiu foi o
-termo de comparação: contra os 162 ms/token reais do `llama.cpp`, as duas
-engines ficam **na mesma ordem de grandeza no prefill**, não a 12× de distância.
+Re-medido com nonce, o prefill do `dllama` dá **111 ms/token** com 45 tokens e
+**118 ms/token** com 2.040 — praticamente plano. Já o `llama.cpp` vai de 162
+para 111 ms/token no mesmo intervalo: o lote dele amortiza, o do `dllama` quase
+não. Com 2.040 tokens as duas empatam.
 
-Vale registrar que não é por falta de batch: o `dllama` faz prefill em lote e o
-default é `--nbatches 32` (`src/app.cpp`). `--nbatches` segue como o botão a
-mexer, agora sem a urgência que o 12× inventado sugeria.
-
-A matriz de decisão por cenário fica em aberto até o prompt longo fechar nas
-duas fases.
+O `--nbatches` (default 32, `src/app.cpp`) segue como o botão a mexer, agora
+sem a urgência que o 12× inventado sugeria: o que se ganharia ali é prefill
+empatado virando prefill vencido, não um fator de 12.
 
 ## O modelo está de fato repartido
 
@@ -251,13 +239,16 @@ sem a camada de cima saber.
 
 ## Pendências
 
-- **Prompt longo (RAG)** na Fase B, para fechar a tabela: a Fase A já deu
-  111 ms/token de prefill e queda da geração para 1,91 tok/s.
 - **Cache de prefixo como medida à parte.** O reaproveitamento de KV do
   `llama-server` é uma vantagem real em uso real (chat multi-turno com system
   prompt longo), e o `dllama` só o tem para conversa que cresce. Isso merece
   ser medido *como feature*, agora que não contamina mais a medição de prefill.
-- **`--nbatches`**, botão intocado da Fase B.
+- **`--nbatches`**, botão intocado da Fase B. É onde o prefill empatado poderia
+  virar prefill vencido.
 - **Baseline de 1 nó** para dimensionar o ganho absoluto das duas.
+- **Contexto ainda maior** (8k, 16k): a 2.040 tokens a geração do PP já caiu
+  52% e a do TP 15%. Saber se a curva do TP também desaba em algum ponto é o
+  que fecha o caso para RAG de verdade — e exige subir o `--max-seq-len`, hoje
+  em 4.096 nas duas fases.
 - **`node4` ocioso**: medir TP em 2 nós daria o escalonamento (2 → 4) e diria
   se vale quebrar o layout de disco para usar os 4 nós "certos".

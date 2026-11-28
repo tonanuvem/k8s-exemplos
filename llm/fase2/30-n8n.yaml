@@ -50,6 +50,44 @@ spec:
             # Inferencia em CPU distribuida e lenta: o default de 5 min
             # derrubaria execucao legitima de modelo grande.
             - { name: EXECUTIONS_TIMEOUT, value: "3600" }
+            # MESMA classe de bug que derrubou o LangGraph, e aqui faltava.
+            # O no HTTP Request desiste depois de 300 s lendo o corpo da
+            # resposta (default de responseBodyReadTimeout). Medido na Fase A
+            # com prompt de 2.040 tokens: 226 s de TTFT mais ~28 s de geracao
+            # = ~255 s. Passava com 45 s de margem -- um prompt um pouco maior
+            # e o no falha com o motor trabalhando normalmente.
+            # 3600 s para casar com EXECUTIONS_TIMEOUT.
+            - { name: N8N_HTTP_RESPONSE_BODY_READ_TIMEOUT, value: "3600000" }
+
+            # ----------------------------------------------------------------
+            # Dono da instancia definido por ambiente (n8n >= 2.17).
+            #
+            # Sem isto o n8n abre o wizard de cadastro e QUEM CHEGAR PRIMEIRO
+            # vira dono -- com o security group do lab aberto para a internet,
+            # isso e um problema de verdade. Assim o login e o mesmo em toda
+            # recriacao do lab, sem ninguem precisar cadastrar nada.
+            #
+            # A senha vai como hash bcrypt, nao em claro: o loader valida com
+            # /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/ e usa passwordIsHashed,
+            # o que tambem CONTORNA a politica de senha forte do n8n (8+
+            # caracteres, um numero, uma maiuscula) -- e o unico jeito de ter
+            # uma senha curta de sala de aula.
+            # Gerar outro hash com a propria lib do n8n:
+            #   kubectl -n llm exec deploy/n8n -c n8n -- node -e \
+            #     "console.log(require('/usr/local/lib/node_modules/n8n/node_modules/bcryptjs').hashSync('SENHA',10))"
+            #
+            # ATENCAO: o loader roda com overwriteExisting=true, ou seja, a
+            # cada start do pod o dono volta para o que esta aqui. Trocar a
+            # senha pela UI nao persiste um restart. E proposital para o lab
+            # (estado deterministico), e seria uma armadilha em producao.
+            #
+            # LAB: "admin"/"admin" com o NodePort 30678 alcancavel da internet
+            # enquanto o lab roda. Nao e credencial para nada que importe.
+            - { name: N8N_INSTANCE_OWNER_MANAGED_BY_ENV, value: "true" }
+            - { name: N8N_INSTANCE_OWNER_EMAIL, value: "admin@admin.com" }
+            - { name: N8N_INSTANCE_OWNER_PASSWORD_HASH, value: "$2a$10$OA/auAWyoFVmmE8v3F1UcO.xm/ZueZMfCVmNr66vZz5ii0WpwXUGK" }
+            - { name: N8N_INSTANCE_OWNER_FIRST_NAME, value: "FIAP" }
+            - { name: N8N_INSTANCE_OWNER_LAST_NAME, value: "Lab" }
           ports:
             - { name: http, containerPort: 5678 }
           readinessProbe:
