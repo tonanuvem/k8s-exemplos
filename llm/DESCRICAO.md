@@ -216,6 +216,9 @@ Primeira execução real da Fase A no cluster `genai`. Manifests em
 | Geração | **4,09 tok/s** | ~5 tok/s (MoE de ~3B ativos) |
 | TTFT | **0,30 s** | — |
 | Prefill (pelo motor) | 5 tok em 1,06 s | — |
+
+> Correção da Fase B: esse 1,06 s era medição **fria**. Quente e com 28 tokens,
+> o prefill do `llama.cpp` é **~11 ms/token** — ver a seção da Fase B.
 | RAM somada nos 4 ranks | **~18,0 GiB** | 17,3 GiB + overhead |
 
 A estimativa de MoE do plano se confirmou na ordem de grandeza: **4,09 contra
@@ -256,10 +259,110 @@ LangGraph não mudaram uma linha. O que o plano afirmava sobre trocar só a
 
 ## O que a Fase A ainda não cobriu
 
-- **Prompt longo (RAG)**, que é o que estressa prefill e rede: os 212 ms/token
-  de prefill foram medidos com 5 tokens.
+- **Prompt longo (RAG)**, que é o que estressa prefill e rede.
 - **Baseline de 1 nó** (`Devstral-Small-2-24B`) para dimensionar o ganho.
-- **`distributed-llama`**, que decide a hipótese central (TP supera PP?).
+- **`distributed-llama`** — feito na Fase B, abaixo.
+
+# Fase B executada: TP contra PP, decidido (2026-11-27)
+
+A hipótese central do plano — tensor parallelism supera pipeline parallelism em
+CPU — foi testada. Manifests em [`faseB/`](faseB), detalhamento em
+[`faseB/README.md`](faseB/README.md).
+
+Mesmo `Qwen3-30B-A3B` (Q40, 17,0 GiB, 18.287.927.440 bytes), 4 nós, mesmo
+prompt de 28 tokens, mesmo caminho de rede, servidor quente, 3 execuções cada.
+Harness comum em [`medir.sh`](medir.sh), criado nesta fase justamente para que
+as fases fiquem comparáveis.
+
+| | Fase A — PP (`llama.cpp` RPC) | Fase B — TP (`distributed-llama`) | |
+| :--- | ---: | ---: | :--- |
+| Geração | 4,00 tok/s | **5,42 tok/s** | **TP +35%** |
+| TTFT (28 tokens) | **0,30 s** | 3,69 s | **PP 12× mais rápido** |
+| por token de prefill | ~11 ms | ~132 ms | |
+| RAM somada | 17,6 GiB (4 ranks) | 19,7 GiB (root + 3 workers) | |
+| Máquinas envolvidas | 5 | 4 | |
+
+## A resposta tem duas metades, e isso muda a matriz de decisão
+
+**TP ganha na geração, e o mecanismo aparece na CPU:**
+
+| | CPU por nó durante a inferência |
+| :--- | ---: |
+| Fase A — ranks | 357m, 387m, 403m, 487m |
+| Fase B — workers | 1662m, 1664m, 1754m |
+
+Em pipeline o token atravessa os ranks em sequência — enquanto um trabalha, os
+outros esperam, e 4 máquinas entregam pouco mais que uma. Em tensor parallelism
+os 4 nós computam a mesma camada ao mesmo tempo. O ganho para em 35% e não em
+4× porque TP sincroniza a cada camada e a rede do cluster come o resto.
+
+E TP ganhou com **menos hardware**: em PP o coordenador fica fora dos ranks
+(5 máquinas), em TP o root é um dos 4.
+
+**PP ganha no prefill, por 12×.** Os ~132 ms por token de prompt do `dllama`
+são quase o custo de um token *gerado* (184 ms) — processar o prompt sai quase
+tão caro quanto escrever a resposta. Não é falta de batch: o default é
+`--nbatches 32` e os 28 tokens cabiam num lote. Fica como pergunta aberta se é
+GEMM, se é o roteamento de experts do MoE (cada token do lote ativa experts
+diferentes, então o lote amortiza menos peso que num denso) ou se é o
+sincronismo por camada.
+
+Extrapolando para um prompt de RAG de 2.000 tokens: **~22 s em PP contra ~4,5
+min em TP**. Então:
+
+| cenário | engine |
+| :--- | :--- |
+| resposta longa, prompt curto (chat, geração) | **TP** (`distributed-llama`) |
+| prompt longo (RAG, documento, histórico) | **PP** (`llama.cpp` RPC) |
+
+Não há vencedor único. Era o que a Fase B precisava responder, e a resposta é
+mais útil do que um vencedor seria.
+
+## Restrições do `distributed-llama` que o plano não previa
+
+- **Não publica binário nem imagem**, e o `Makefile` usa `-march=native`.
+  Solução: `initContainer` compila no próprio nó e cacheia (~90 s, uma vez por
+  nó). Ver [`faseB/00-binarios.md`](faseB/00-binarios.md).
+- **Não lê GGUF.** Formato próprio (`.m`), só `q40` com buffer `q80` ou `f32`
+  com `f32`. Há conversão pronta no HuggingFace para o Qwen3-30B-A3B, em 5
+  partes de até 4 GiB que se emendam em sequência.
+- **O layout de disco amarra a topologia.** O root precisa do arquivo em disco
+  e conta dentro dos 2^n nós; como o volume de 80 GB só existe no `node5`, o
+  root vai lá e sobram 3 vagas de worker — o `node4` fica ocioso. No
+  `llama.cpp` RPC isso não acontece, porque o dono do arquivo está fora dos
+  ranks.
+- **A readiness probe óbvia está errada.** O worker fecha o socket de escuta
+  enquanto a sessão dura, então uma probe de TCP marca o pod NotReady e o tira
+  dos endpoints do Service — o que quebraria uma reconexão do root.
+- **O `dllama-api` não loga no stdout do container** (buffer sem tty). Para
+  diagnosticar a subida, olhar o log dos workers.
+
+## O interruptor de raciocínio não é portável
+
+O `dllama-api` **ignora** `chat_template_kwargs` — monta o template em C++ e só
+expõe `--chat-template`. O `enable_thinking: false` da Fase A não tem efeito
+aqui. O `/no_think` no prompt funciona nas duas engines, e por isso entrou no
+prompt padrão do `medir.sh`.
+
+Surpresa: nesta engine o Qwen3 **não gerou bloco de raciocínio nem sem o
+`/no_think`**. A armadilha de fator 100 da Fase A não reproduz. O que confirma
+a regra em vez de dispensá-la: todo TTFT tem de declarar com que template foi
+tirado, porque o template é da engine, não do modelo.
+
+## A camada de cima, pela terceira vez
+
+O root da Fase B herda `app: motor` e responde no mesmo `motor:8080`. Três
+engines diferentes (0,5B em 1 nó, PP em 4 ranks, TP em 4 nós) servidas pelo
+mesmo Service, sem n8n nem LangGraph mudarem uma linha.
+
+## O que a Fase B não cobriu
+
+- **Prompt longo (RAG)**, agora a pendência mais importante das duas fases: é
+  onde as engines se invertem, e os 22 s contra 4,5 min são extrapolação linear.
+- **`--nbatches`**, o botão mais promissor, intocado.
+- **Baseline de 1 nó** para dimensionar o ganho absoluto.
+- **TP em 2 nós**, que daria a curva de escalonamento (2 → 4) e diria se vale
+  quebrar o layout de disco para usar os 4 nós "certos".
 
 # Modelos Open-Source a Testar
 

@@ -1,0 +1,108 @@
+# Baixa o Qwen3-30B-A3B no formato do distributed-llama, para /models no node5.
+#
+# MESMO modelo da Fase A, de proposito -- e o que faz a comparacao valer:
+#
+#   Fase A: Qwen3-30B-A3B Q4_K_M (GGUF)  18.556.685.824 bytes = 17,3 GiB
+#   Fase B: Qwen3-30B-A3B Q40   (.m)     18.287.927.440 bytes = 17,0 GiB
+#
+# O distributed-llama NAO le GGUF: usa formato proprio (.m) e so aceita
+# `q40` com buffer `q80`, ou `f32` com buffer `f32` (limitacao do upstream).
+# Q40 e Q4_K_M nao sao o mesmo esquema de quantizacao, mas sao a mesma familia
+# de 4 bits e dao praticamente o mesmo footprint -- 300 MiB de diferenca em 17
+# GiB. O que muda entre as duas fases e a ESTRATEGIA de paralelismo, nao o
+# modelo nem o tamanho.
+#
+# O upload no Hugging Face vem fatiado em 5 partes de ate 4 GiB (limite do
+# repo). O arquivo final e a emenda simples das 5, na ordem aa..ae -- e o que
+# o launch.py do projeto faz: abre um arquivo e escreve as partes em sequencia.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: baixar-modelo-dllama
+  namespace: llm
+spec:
+  # Igual a Fase A: 17 GiB levam minutos e um erro de rede no meio nao deve
+  # condenar o Job. Cada parte retoma de onde parou (-C -).
+  backoffLimit: 6
+  template:
+    spec:
+      restartPolicy: OnFailure
+      nodeSelector:
+        kubernetes.io/hostname: node5
+      # /models e 1000:1000 com 0755 e a imagem do curl roda como uid 100.
+      # Sem isto o Job morre com "Permission denied" no mkdir -- foi o erro
+      # que custou um Job perdido na Fase A.
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+      containers:
+        - name: baixar
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              D=/models/dllama-model
+              M="$D/dllama_model_qwen3_30b_a3b_q40.m"
+              T="$D/dllama_tokenizer_qwen3_30b_a3b.t"
+              U=https://huggingface.co/b4rtaz/Qwen3-30B-A3B-Q40-Distributed-Llama/resolve/main
+              ESPERADO=18287927440
+              TOK=2193769
+              mkdir -p "$D"
+
+              tam() { stat -c %s "$1" 2>/dev/null || echo 0; }
+
+              if [ "$(tam "$M")" = "$ESPERADO" ]; then
+                echo "modelo ja montado: $ESPERADO bytes"
+              else
+                # Pico de disco: as 5 partes (17 GiB) MAIS o arquivo emendado
+                # (17 GiB) = ~34 GiB antes do rm. O volume tem 80 GB e o GGUF
+                # da Fase A ocupa 17,3 -- cabe, mas e bom falhar aqui com uma
+                # mensagem clara em vez de encher o disco no meio do cat.
+                LIVRE=$(df -Pk "$D" | awk 'NR==2{print $4}')
+                if [ "$LIVRE" -lt 36000000 ]; then
+                  echo "espaco insuficiente: ${LIVRE}KB livres, preciso de ~36GB"
+                  echo "libere espaco em /models (o GGUF da Fase A pode sair)"
+                  exit 1
+                fi
+
+                # Tamanhos conferidos um a um: 'curl -C -' num arquivo JA
+                # completo recebe HTTP 416 e falha com -f. Checar antes evita
+                # isso e torna o Job idempotente parte por parte.
+                # -s (silencioso) importa: sem ele o medidor de progresso do
+                # curl escreve milhares de linhas no log do Job e esconde o
+                # que interessa. -S mantem o erro visivel.
+                baixar() {
+                  f="$D/parte_$1"
+                  a=$(tam "$f")
+                  if [ "$a" = "$2" ]; then echo "parte $1: ok"; return 0; fi
+                  if [ "$a" -gt "$2" ]; then echo "parte $1 corrompida, refazendo"; rm -f "$f"; fi
+                  echo "parte $1: $a de $2 bytes"
+                  curl -fsSL -C - -o "$f" "$U/dllama_model_qwen3_30b_a3b_$1"
+                  test "$(tam "$f")" = "$2"
+                }
+                baixar aa 4294967296
+                baixar ab 4294967296
+                baixar ac 4294967296
+                baixar ad 4294967296
+                baixar ae 1108058256
+
+                echo "emendando as 5 partes..."
+                cat "$D/parte_aa" "$D/parte_ab" "$D/parte_ac" \
+                    "$D/parte_ad" "$D/parte_ae" > "$M"
+                FINAL=$(tam "$M")
+                test "$FINAL" = "$ESPERADO" || { echo "tamanho errado: $FINAL"; exit 1; }
+                rm -f "$D"/parte_*
+                echo "modelo ok: $FINAL bytes"
+              fi
+
+              if [ "$(tam "$T")" != "$TOK" ]; then
+                curl -fsSL -o "$T" "$U/dllama_tokenizer_qwen3_30b_a3b.t"
+                test "$(tam "$T")" = "$TOK" || { echo "tokenizer errado"; exit 1; }
+              fi
+              echo "tokenizer ok: $(tam "$T") bytes"
+          volumeMounts:
+            - { name: models, mountPath: /models }
+      volumes:
+        - name: models
+          hostPath: { path: /models, type: Directory }

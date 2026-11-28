@@ -32,6 +32,13 @@ o `r5.large` tem 14,3 GiB úteis.
 | Prefill medido pelo motor | 5 tokens em 1,06 s (212 ms/token) |
 | Decode medido pelo motor | 40 tokens a 3,85 tok/s |
 
+> **Corrigido na Fase B:** aqueles 212 ms/token eram medição **fria**. A
+> primeira requisição depois do carregamento paga page-in do mmap e alocação
+> do KV; re-medido quente com 28 tokens, o prefill do `llama.cpp` é
+> **~11 ms/token**, e o decode fica em **4,00 tok/s** (três execuções pelo
+> [`../medir.sh`](../medir.sh)). É esse número quente que entra na comparação
+> com o `distributed-llama` — ver [`../faseB/README.md`](../faseB/README.md).
+
 O plano estimava **~5 tok/s** para um MoE de ~3B ativos em 4 ranks. Medido:
 **4,09**. A estimativa estava certa na ordem de grandeza — e, sendo MoE, isso
 contra os ~0,6 tok/s previstos para um denso de footprint parecido.
@@ -95,7 +102,10 @@ agora verificada e não só afirmada.
 - O `-ngl 99` manda todas as camadas para os ranks, mas o log desta versão não
   imprime a divisão; a conferência foi pela RAM dos pods. Para auditar camada
   por camada seria preciso subir a verbosidade.
-- Falta medir **prompt longo** (RAG), que é o que estressa prefill e rede — os
-  212 ms/token de prefill foram medidos com 5 tokens.
+- Falta medir **prompt longo** (RAG), que é o que estressa prefill e rede.
+  Virou a pendência mais importante: a Fase B mostrou que é justamente no
+  prefill que as duas engines se invertem.
 - Falta o baseline de **1 nó** (`Devstral-Small-2-24B`) para dimensionar o
-  ganho, e o `distributed-llama` para testar a hipótese central (TP > PP).
+  ganho.
+- O `distributed-llama` foi medido na [Fase B](../faseB/README.md): **TP é 35%
+  mais rápido na geração e 12× mais lento no prefill.**

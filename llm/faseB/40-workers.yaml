@@ -1,0 +1,267 @@
+# FASE B -- os 3 workers do distributed-llama (node1, node2, node3).
+#
+# Topologia de 4 nos: 1 root + 3 workers. O distributed-llama so roda em
+# 1, 2, 4... 2^n nos, e o root TAMBEM computa sua fatia -- diferente da Fase A,
+# onde o coordenador era so relay e os 4 ranks eram os 4 workers.
+#
+# Por que node1..node3 e nao node1..node4: o root precisa do arquivo do modelo
+# em disco (17,0 GiB), e o volume de 80 GB existe so no node5. Entao o root vai
+# no node5 e sobram 3 vagas de worker. O node4 fica ocioso nesta fase -- ver
+# README.md, secao "o que a comparacao tem de assimetrico".
+#
+# Um pod por no, por nodeSelector: dois workers no mesmo no dividiriam a banda
+# de memoria da maquina, que e exatamente o que o projeto mede.
+#
+# Gerado a partir de um molde: os 3 blocos abaixo diferem SO no nome e no no.
+---
+apiVersion: v1
+kind: Service
+metadata: { name: dworker1, namespace: llm }
+spec:
+  selector: { app: dworker, worker: "1" }
+  ports: [{ name: sync, port: 9999, targetPort: sync }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: dworker2, namespace: llm }
+spec:
+  selector: { app: dworker, worker: "2" }
+  ports: [{ name: sync, port: 9999, targetPort: sync }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: dworker3, namespace: llm }
+spec:
+  selector: { app: dworker, worker: "3" }
+  ports: [{ name: sync, port: 9999, targetPort: sync }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dworker1
+  namespace: llm
+  labels: { app: dworker, worker: "1" }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: dworker, worker: "1" }
+  template:
+    metadata:
+      labels: { app: dworker, worker: "1" }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node1
+      initContainers:
+        # Compila no proprio no e guarda em /models/dllama. Sai na hora se o
+        # binario ja existe. Ver 00-binarios.md.
+        - name: compilar
+          image: gcc:14.2.0-bookworm
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              D=/models/dllama/v0.17.1
+              if [ -x "$D/dllama" ] && [ -x "$D/dllama-api" ]; then
+                echo "ja compilado neste no: $D"; exit 0
+              fi
+              cd /tmp
+              rm -rf distributed-llama
+              git clone --depth 1 --branch v0.17.1 \
+                https://github.com/b4rtaz/distributed-llama.git
+              cd distributed-llama
+              make -j2 dllama dllama-api
+              mkdir -p "$D"
+              cp dllama dllama-api "$D/"
+              echo "compilado: $(ls -l $D)"
+          volumeMounts:
+            - { name: models, mountPath: /models }
+      containers:
+        - name: worker
+          image: gcc:14.2.0-bookworm
+          command: ["/models/dllama/v0.17.1/dllama"]
+          # --host precisa ser IP literal: o bind usa inet_addr(), nao
+          # getaddrinfo(). (A ligacao do root para ca, sim, resolve DNS --
+          # por isso os workers podem ser enderecados por nome de Service.)
+          args: ["worker", "--host", "0.0.0.0", "--port", "9999", "--nthreads", "2"]
+          ports:
+            - { name: sync, containerPort: 9999 }
+          # SEM readinessProbe de proposito, e isso NAO e desleixo.
+          #
+          # O worker chama serve() uma vez, aceita a conexao do root e FECHA o
+          # socket de escuta enquanto a sessao dura (src/app.cpp, runWorkerApp).
+          # Ou seja: logo que o root conecta, nada mais escuta na 9999. Uma
+          # readinessProbe de TCP passa a falhar, o pod vira NotReady e o
+          # kubelet o TIRA dos endpoints do Service -- entao se o root
+          # reiniciar ele nao encontra mais o worker, apesar de o worker voltar
+          # a escutar. Testado: com a probe, os tres pods ficavam 0/1 Running
+          # com a inferencia funcionando.
+          #
+          # Sem probe, o pod fica Ready assim que o processo sobe e o endpoint
+          # nunca sai do Service. O que de fato valida o worker e o root
+          # ficar Ready -- ele so responde depois de distribuir os pesos.
+          # Mesmos numeros da Fase A, de proposito: a comparacao TP x PP so
+          # vale se o envelope de recurso for o mesmo.
+          # Em TP o token espera o no mais lento a CADA camada, entao teto de
+          # CPU apertado aqui falsearia a medicao.
+          resources:
+            requests: { cpu: 1000m, memory: 2Gi }
+            limits:   { memory: 12Gi }
+          volumeMounts:
+            - { name: models, mountPath: /models, readOnly: true }
+      volumes:
+        - name: models
+          hostPath: { path: /models, type: Directory }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dworker2
+  namespace: llm
+  labels: { app: dworker, worker: "2" }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: dworker, worker: "2" }
+  template:
+    metadata:
+      labels: { app: dworker, worker: "2" }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node2
+      initContainers:
+        # Compila no proprio no e guarda em /models/dllama. Sai na hora se o
+        # binario ja existe. Ver 00-binarios.md.
+        - name: compilar
+          image: gcc:14.2.0-bookworm
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              D=/models/dllama/v0.17.1
+              if [ -x "$D/dllama" ] && [ -x "$D/dllama-api" ]; then
+                echo "ja compilado neste no: $D"; exit 0
+              fi
+              cd /tmp
+              rm -rf distributed-llama
+              git clone --depth 1 --branch v0.17.1 \
+                https://github.com/b4rtaz/distributed-llama.git
+              cd distributed-llama
+              make -j2 dllama dllama-api
+              mkdir -p "$D"
+              cp dllama dllama-api "$D/"
+              echo "compilado: $(ls -l $D)"
+          volumeMounts:
+            - { name: models, mountPath: /models }
+      containers:
+        - name: worker
+          image: gcc:14.2.0-bookworm
+          command: ["/models/dllama/v0.17.1/dllama"]
+          # --host precisa ser IP literal: o bind usa inet_addr(), nao
+          # getaddrinfo(). (A ligacao do root para ca, sim, resolve DNS --
+          # por isso os workers podem ser enderecados por nome de Service.)
+          args: ["worker", "--host", "0.0.0.0", "--port", "9999", "--nthreads", "2"]
+          ports:
+            - { name: sync, containerPort: 9999 }
+          # SEM readinessProbe de proposito, e isso NAO e desleixo.
+          #
+          # O worker chama serve() uma vez, aceita a conexao do root e FECHA o
+          # socket de escuta enquanto a sessao dura (src/app.cpp, runWorkerApp).
+          # Ou seja: logo que o root conecta, nada mais escuta na 9999. Uma
+          # readinessProbe de TCP passa a falhar, o pod vira NotReady e o
+          # kubelet o TIRA dos endpoints do Service -- entao se o root
+          # reiniciar ele nao encontra mais o worker, apesar de o worker voltar
+          # a escutar. Testado: com a probe, os tres pods ficavam 0/1 Running
+          # com a inferencia funcionando.
+          #
+          # Sem probe, o pod fica Ready assim que o processo sobe e o endpoint
+          # nunca sai do Service. O que de fato valida o worker e o root
+          # ficar Ready -- ele so responde depois de distribuir os pesos.
+          # Mesmos numeros da Fase A, de proposito: a comparacao TP x PP so
+          # vale se o envelope de recurso for o mesmo.
+          # Em TP o token espera o no mais lento a CADA camada, entao teto de
+          # CPU apertado aqui falsearia a medicao.
+          resources:
+            requests: { cpu: 1000m, memory: 2Gi }
+            limits:   { memory: 12Gi }
+          volumeMounts:
+            - { name: models, mountPath: /models, readOnly: true }
+      volumes:
+        - name: models
+          hostPath: { path: /models, type: Directory }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dworker3
+  namespace: llm
+  labels: { app: dworker, worker: "3" }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: dworker, worker: "3" }
+  template:
+    metadata:
+      labels: { app: dworker, worker: "3" }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node3
+      initContainers:
+        # Compila no proprio no e guarda em /models/dllama. Sai na hora se o
+        # binario ja existe. Ver 00-binarios.md.
+        - name: compilar
+          image: gcc:14.2.0-bookworm
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              D=/models/dllama/v0.17.1
+              if [ -x "$D/dllama" ] && [ -x "$D/dllama-api" ]; then
+                echo "ja compilado neste no: $D"; exit 0
+              fi
+              cd /tmp
+              rm -rf distributed-llama
+              git clone --depth 1 --branch v0.17.1 \
+                https://github.com/b4rtaz/distributed-llama.git
+              cd distributed-llama
+              make -j2 dllama dllama-api
+              mkdir -p "$D"
+              cp dllama dllama-api "$D/"
+              echo "compilado: $(ls -l $D)"
+          volumeMounts:
+            - { name: models, mountPath: /models }
+      containers:
+        - name: worker
+          image: gcc:14.2.0-bookworm
+          command: ["/models/dllama/v0.17.1/dllama"]
+          # --host precisa ser IP literal: o bind usa inet_addr(), nao
+          # getaddrinfo(). (A ligacao do root para ca, sim, resolve DNS --
+          # por isso os workers podem ser enderecados por nome de Service.)
+          args: ["worker", "--host", "0.0.0.0", "--port", "9999", "--nthreads", "2"]
+          ports:
+            - { name: sync, containerPort: 9999 }
+          # SEM readinessProbe de proposito, e isso NAO e desleixo.
+          #
+          # O worker chama serve() uma vez, aceita a conexao do root e FECHA o
+          # socket de escuta enquanto a sessao dura (src/app.cpp, runWorkerApp).
+          # Ou seja: logo que o root conecta, nada mais escuta na 9999. Uma
+          # readinessProbe de TCP passa a falhar, o pod vira NotReady e o
+          # kubelet o TIRA dos endpoints do Service -- entao se o root
+          # reiniciar ele nao encontra mais o worker, apesar de o worker voltar
+          # a escutar. Testado: com a probe, os tres pods ficavam 0/1 Running
+          # com a inferencia funcionando.
+          #
+          # Sem probe, o pod fica Ready assim que o processo sobe e o endpoint
+          # nunca sai do Service. O que de fato valida o worker e o root
+          # ficar Ready -- ele so responde depois de distribuir os pesos.
+          # Mesmos numeros da Fase A, de proposito: a comparacao TP x PP so
+          # vale se o envelope de recurso for o mesmo.
+          # Em TP o token espera o no mais lento a CADA camada, entao teto de
+          # CPU apertado aqui falsearia a medicao.
+          resources:
+            requests: { cpu: 1000m, memory: 2Gi }
+            limits:   { memory: 12Gi }
+          volumeMounts:
+            - { name: models, mountPath: /models, readOnly: true }
+      volumes:
+        - name: models
+          hostPath: { path: /models, type: Directory }

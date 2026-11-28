@@ -1,0 +1,113 @@
+# FASE B -- o no root do distributed-llama, no node5.
+#
+# Diferenca de fundo em relacao a Fase A: aqui o root NAO e so relay. Ele
+# carrega o .m, manda a fatia de pesos de cada worker pela rede na subida, e
+# depois computa a SUA fatia de cada camada junto com os outros tres. Sao 4
+# nos computando -- tensor parallelism -- contra os 4 ranks em pipeline da
+# Fase A.
+#
+# Fica no node5 por um motivo de disco: o root e o unico que precisa do
+# arquivo do modelo, e o volume de 80 GB so existe no node5. Como o root conta
+# dentro dos 2^n nos, a topologia fica amarrada ao layout de disco -- um
+# detalhe operacional do distributed-llama que o llama.cpp RPC nao tem, porque
+# la o dono do arquivo e o coordenador, que fica FORA dos ranks.
+#
+# IMPORTANTE -- herda o label "app: motor", ou seja, responde no MESMO
+# Service "motor:8080" das fases anteriores. LangGraph e n8n nao mudam uma
+# linha ao trocar de engine. Por isso o aplicar.sh zera motor e motor-fase-a
+# antes: senao o Service balancearia entre engines diferentes.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: motor-fase-b
+  namespace: llm
+  labels: { app: motor, fase: b }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: motor, fase: b }
+  template:
+    metadata:
+      labels: { app: motor, fase: b }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node5
+      initContainers:
+        # Mesmo initContainer dos workers: compila no proprio no e cacheia.
+        # Os dois lados TEM de ser o mesmo build -- o protocolo de sincronismo
+        # entre root e workers e binario e nao negocia versao.
+        - name: compilar
+          image: gcc:14.2.0-bookworm
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              D=/models/dllama/v0.17.1
+              if [ -x "$D/dllama" ] && [ -x "$D/dllama-api" ]; then
+                echo "ja compilado neste no: $D"; exit 0
+              fi
+              cd /tmp
+              rm -rf distributed-llama
+              git clone --depth 1 --branch v0.17.1 \
+                https://github.com/b4rtaz/distributed-llama.git
+              cd distributed-llama
+              make -j2 dllama dllama-api
+              mkdir -p "$D"
+              cp dllama dllama-api "$D/"
+              echo "compilado: $(ls -l $D)"
+          volumeMounts:
+            - { name: models, mountPath: /models }
+      containers:
+        - name: dllama-api
+          image: gcc:14.2.0-bookworm
+          command: ["/models/dllama/v0.17.1/dllama-api"]
+          args:
+            - "--host"
+            - "0.0.0.0"
+            - "--port"
+            - "8080"
+            - "--model"
+            - "/models/dllama-model/dllama_model_qwen3_30b_a3b_q40.m"
+            - "--tokenizer"
+            - "/models/dllama-model/dllama_tokenizer_qwen3_30b_a3b.t"
+            # Unica combinacao suportada junto com q40: ver 45-modelo.yaml.
+            - "--buffer-float-type"
+            - "q80"
+            - "--nthreads"
+            - "2"
+            # Mesma janela da Fase A (-c 4096), senao o KV cache muda de
+            # tamanho e a RAM por no deixa de ser comparavel.
+            - "--max-seq-len"
+            - "4096"
+            # --workers consome todos os argumentos seguintes que nao comecam
+            # com '-', entao TEM de ser o ultimo. Nomes de Service funcionam:
+            # a conexao do root usa getaddrinfo().
+            - "--workers"
+            - "dworker1:9999"
+            - "dworker2:9999"
+            - "dworker3:9999"
+          ports:
+            - { name: http, containerPort: 8080 }
+          # Nao existe /health no dllama-api; as rotas sao /v1/models e
+          # /v1/chat/completions. O /v1/models so responde depois que os pesos
+          # terminaram de subir, entao serve bem de readiness.
+          readinessProbe:
+            httpGet: { path: /v1/models, port: http }
+            # A subida manda ~13 GB de pesos para os 3 workers pela rede do
+            # cluster (~285 Mbit/s medidos por cima do weave): da ordem de
+            # minutos. Daí a janela larga.
+            initialDelaySeconds: 60
+            periodSeconds: 15
+            failureThreshold: 80
+          resources:
+            # O root faz mmap do .m para distribuir os pesos e depois fica so
+            # com a propria fatia (~1/4 de 17 GiB). O pico da subida e page
+            # cache, que e reclamavel. Teto igual ao dos workers.
+            requests: { cpu: 1000m, memory: 2Gi }
+            limits:   { memory: 12Gi }
+          volumeMounts:
+            - { name: models, mountPath: /models, readOnly: true }
+      volumes:
+        - name: models
+          hostPath: { path: /models, type: Directory }
