@@ -203,6 +203,64 @@ A diferença vem do imposto de rede ter caído quase a zero.
 > pode ser ruído do proxy ou burst do t2. Vale refazer com ferramenta própria
 > antes de tirar conclusão forte desse número isolado.
 
+# Fase A executada: 4 ranks medidos (2026-11-27)
+
+Primeira execução real da Fase A no cluster `genai`. Manifests em
+[`fase2/`](fase2) (camada de aplicação) e [`faseA/`](faseA) (ranks + motor).
+
+`Qwen3-30B-A3B` em Q4_K_M (**17,3 GiB**, 18.556.685.824 bytes) repartido entre
+**4 `r5.large`** por `llama.cpp` RPC, coordenador no `node5`.
+
+| Métrica | Medido | O que o plano previa |
+| :--- | :--- | :--- |
+| Geração | **4,09 tok/s** | ~5 tok/s (MoE de ~3B ativos) |
+| TTFT | **0,30 s** | — |
+| Prefill (pelo motor) | 5 tok em 1,06 s | — |
+| RAM somada nos 4 ranks | **~18,0 GiB** | 17,3 GiB + overhead |
+
+A estimativa de MoE do plano se confirmou na ordem de grandeza: **4,09 contra
+~5 tok/s previstos**, e contra os ~0,6 tok/s projetados para um denso de
+footprint parecido. O argumento central de que MoE muda tudo em CPU está
+sustentado por medição, não só por aritmética.
+
+Distribuição real (RAM por pod): rank1 4.886 MiB, rank2 4.342, rank3 4.342,
+rank4 4.442. Nenhum nó isolado comportaria o modelo — `r5.large` tem 14,3 GiB
+úteis.
+
+## Duas descobertas que mudam o método
+
+**1. TTFT em modelo híbrido mede o que você não vê.** A primeira medição deu
+TTFT de **37 s** com prompt de 10 tokens. O `Qwen3` gera um bloco de raciocínio
+antes da resposta; no `llama.cpp` ele sai em `reasoning_content`, e **no
+streaming não chega como chunk nenhum**. O TTFT ingênuo cronometra ~140 tokens
+invisíveis — 37 s onde o prefill real é 0,3 s, fator de 100. Medição agora roda
+com `enable_thinking: false`.
+
+> **Regra para as próximas fases:** todo TTFT deve declarar se o raciocínio
+> estava ligado. Comparar engines com esse flag divergente mede o template do
+> modelo, não a engine.
+
+**2. As imagens oficiais do llama.cpp não têm RPC.** Nem `:server` nem `:full`
+trazem `ggml-rpc-server` ou `libggml-rpc.so` — a flag `--rpc` aparece no
+`--help` porque está no parser, mas o backend não está compilado. Os binários
+vêm da release do GitHub (`b12818`) por `initContainer`. Detalhe em
+[`faseA/00-binarios.md`](faseA/00-binarios.md).
+
+## A portabilidade da camada de cima: verificada
+
+O coordenador da Fase A herda o label `app: motor` e responde no **mesmo
+Service** `motor:8080` que o motor provisório de 1 nó. Trocar 0,5B em 1 nó por
+30B em 4 ranks custou **uma variável de ambiente** (`MOTOR_MODELO`); n8n e
+LangGraph não mudaram uma linha. O que o plano afirmava sobre trocar só a
+`base_url` está agora testado.
+
+## O que a Fase A ainda não cobriu
+
+- **Prompt longo (RAG)**, que é o que estressa prefill e rede: os 212 ms/token
+  de prefill foram medidos com 5 tokens.
+- **Baseline de 1 nó** (`Devstral-Small-2-24B`) para dimensionar o ganho.
+- **`distributed-llama`**, que decide a hipótese central (TP supera PP?).
+
 # Modelos Open-Source a Testar
 
 Seleção feita contra **RAM útil medida** (t2.large: 6,0 GiB/nó; r5.large:

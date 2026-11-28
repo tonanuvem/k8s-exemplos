@@ -1,0 +1,58 @@
+# Baixa o GGUF da Fase A para /models, no node5.
+#
+# Job separado em vez de "-hf" no coordenador: o arquivo tem 17,3 GiB e um
+# restart do pod no meio do download recomecaria tudo. Aqui o curl retoma
+# (-C -) e o Job e idempotente -- se o arquivo ja esta no tamanho certo, sai
+# sem baixar nada.
+#
+# Modelo: Qwen3-30B-A3B em Q4_K_M. E o MoE que as TRES engines do plano rodam,
+# entao e nele que a hipotese central (TP do distributed-llama supera o PP do
+# llama.cpp?) se decide. 17,3 GiB nao cabe num r5.large (14,3 GiB uteis), logo
+# exige distribuicao de verdade -- o que e exatamente o ponto do teste.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: baixar-modelo
+  namespace: llm
+spec:
+  # 17,3 GiB levam minutos: um erro de rede no meio nao deve condenar o Job.
+  # O curl retoma de onde parou (-C -), entao a nova tentativa continua.
+  backoffLimit: 6
+  template:
+    spec:
+      restartPolicy: OnFailure
+      nodeSelector:
+        kubernetes.io/hostname: node5
+      # /models e de 1000:1000 com 0755, e a imagem do curl roda como uid 100:
+      # sem isto o Job morre com "Permission denied" no mkdir. Roda com o uid
+      # dono do diretorio em vez de root -- nao precisa de privilegio nenhum
+      # alem de escrever no proprio volume.
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+      containers:
+        - name: baixar
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              D=/models/gguf
+              A="$D/Qwen3-30B-A3B-Q4_K_M.gguf"
+              ESPERADO=18556685824
+              mkdir -p "$D"
+              ATUAL=$(stat -c %s "$A" 2>/dev/null || echo 0)
+              if [ "$ATUAL" = "$ESPERADO" ]; then
+                echo "ja baixado: $A ($ATUAL bytes)"; exit 0
+              fi
+              echo "baixando (atual: $ATUAL de $ESPERADO bytes)..."
+              curl -fL -C - -o "$A" \
+                https://huggingface.co/Qwen/Qwen3-30B-A3B-GGUF/resolve/main/Qwen3-30B-A3B-Q4_K_M.gguf
+              FINAL=$(stat -c %s "$A")
+              test "$FINAL" = "$ESPERADO" || { echo "tamanho errado: $FINAL"; exit 1; }
+              echo "ok: $FINAL bytes"
+          volumeMounts:
+            - { name: models, mountPath: /models }
+      volumes:
+        - name: models
+          hostPath: { path: /models, type: Directory }

@@ -1,0 +1,242 @@
+# FASE A -- os 4 ranks de inferencia (um por no, node1..node4).
+#
+# Um pod por no, fixado por nodeSelector: dois ranks no mesmo no dividiriam a
+# banda de memoria da maquina e a medicao perderia o sentido -- e e justamente
+# banda de memoria que o projeto esta medindo.
+#
+# O master fica de fora pelo taint de control-plane, e o node5 de fora porque
+# e o no de aplicacao (n8n, LangGraph, coordenador).
+#
+# Gerado a partir de um molde: os 4 blocos abaixo diferem SO no nome e no no.
+---
+apiVersion: v1
+kind: Service
+metadata: { name: rank1, namespace: llm }
+spec:
+  selector: { app: rank, rank: "1" }
+  ports: [{ name: rpc, port: 50052, targetPort: rpc }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: rank2, namespace: llm }
+spec:
+  selector: { app: rank, rank: "2" }
+  ports: [{ name: rpc, port: 50052, targetPort: rpc }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: rank3, namespace: llm }
+spec:
+  selector: { app: rank, rank: "3" }
+  ports: [{ name: rpc, port: 50052, targetPort: rpc }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: rank4, namespace: llm }
+spec:
+  selector: { app: rank, rank: "4" }
+  ports: [{ name: rpc, port: 50052, targetPort: rpc }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rank1
+  namespace: llm
+  labels: { app: rank, rank: "1" }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: rank, rank: "1" }
+  template:
+    metadata:
+      labels: { app: rank, rank: "1" }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node1
+      initContainers:
+        - name: baixar-binarios
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - >
+              cd /opt/llama &&
+              curl -sL https://github.com/ggml-org/llama.cpp/releases/download/b12818/llama-b12818-bin-ubuntu-x64.tar.gz
+              | tar xz --strip-components=1 &&
+              test -x ggml-rpc-server && test -f libggml-rpc.so
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+      containers:
+        - name: rpc
+          # Imagem oficial pelas bibliotecas de sistema (libgomp); o binario
+          # vem da release, via emptyDir. Ver 00-binarios.md.
+          image: ghcr.io/ggml-org/llama.cpp:server@sha256:535b0b2eb8e184668698ebe8204f86ed5e57825965fc5b81b9992c556822e6b9
+          command: ["/opt/llama/ggml-rpc-server"]
+          args: ["-H", "0.0.0.0", "-p", "50052", "-t", "2", "-c"]
+          env:
+            - { name: LD_LIBRARY_PATH, value: /opt/llama }
+          ports:
+            - { name: rpc, containerPort: 50052 }
+          # r5.large tem ~1500m alocavel. Pede 1000m para garantir o nucleo e
+          # deixa o teto solto: em PP o token espera o rank mais lento, logo
+          # estrangular CPU aqui falsearia a medicao.
+          resources:
+            requests: { cpu: 1000m, memory: 2Gi }
+            limits:   { memory: 12Gi }
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+      volumes:
+        - name: bin
+          emptyDir: {}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rank2
+  namespace: llm
+  labels: { app: rank, rank: "2" }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: rank, rank: "2" }
+  template:
+    metadata:
+      labels: { app: rank, rank: "2" }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node2
+      initContainers:
+        - name: baixar-binarios
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - >
+              cd /opt/llama &&
+              curl -sL https://github.com/ggml-org/llama.cpp/releases/download/b12818/llama-b12818-bin-ubuntu-x64.tar.gz
+              | tar xz --strip-components=1 &&
+              test -x ggml-rpc-server && test -f libggml-rpc.so
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+      containers:
+        - name: rpc
+          # Imagem oficial pelas bibliotecas de sistema (libgomp); o binario
+          # vem da release, via emptyDir. Ver 00-binarios.md.
+          image: ghcr.io/ggml-org/llama.cpp:server@sha256:535b0b2eb8e184668698ebe8204f86ed5e57825965fc5b81b9992c556822e6b9
+          command: ["/opt/llama/ggml-rpc-server"]
+          args: ["-H", "0.0.0.0", "-p", "50052", "-t", "2", "-c"]
+          env:
+            - { name: LD_LIBRARY_PATH, value: /opt/llama }
+          ports:
+            - { name: rpc, containerPort: 50052 }
+          # r5.large tem ~1500m alocavel. Pede 1000m para garantir o nucleo e
+          # deixa o teto solto: em PP o token espera o rank mais lento, logo
+          # estrangular CPU aqui falsearia a medicao.
+          resources:
+            requests: { cpu: 1000m, memory: 2Gi }
+            limits:   { memory: 12Gi }
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+      volumes:
+        - name: bin
+          emptyDir: {}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rank3
+  namespace: llm
+  labels: { app: rank, rank: "3" }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: rank, rank: "3" }
+  template:
+    metadata:
+      labels: { app: rank, rank: "3" }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node3
+      initContainers:
+        - name: baixar-binarios
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - >
+              cd /opt/llama &&
+              curl -sL https://github.com/ggml-org/llama.cpp/releases/download/b12818/llama-b12818-bin-ubuntu-x64.tar.gz
+              | tar xz --strip-components=1 &&
+              test -x ggml-rpc-server && test -f libggml-rpc.so
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+      containers:
+        - name: rpc
+          # Imagem oficial pelas bibliotecas de sistema (libgomp); o binario
+          # vem da release, via emptyDir. Ver 00-binarios.md.
+          image: ghcr.io/ggml-org/llama.cpp:server@sha256:535b0b2eb8e184668698ebe8204f86ed5e57825965fc5b81b9992c556822e6b9
+          command: ["/opt/llama/ggml-rpc-server"]
+          args: ["-H", "0.0.0.0", "-p", "50052", "-t", "2", "-c"]
+          env:
+            - { name: LD_LIBRARY_PATH, value: /opt/llama }
+          ports:
+            - { name: rpc, containerPort: 50052 }
+          # r5.large tem ~1500m alocavel. Pede 1000m para garantir o nucleo e
+          # deixa o teto solto: em PP o token espera o rank mais lento, logo
+          # estrangular CPU aqui falsearia a medicao.
+          resources:
+            requests: { cpu: 1000m, memory: 2Gi }
+            limits:   { memory: 12Gi }
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+      volumes:
+        - name: bin
+          emptyDir: {}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rank4
+  namespace: llm
+  labels: { app: rank, rank: "4" }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: rank, rank: "4" }
+  template:
+    metadata:
+      labels: { app: rank, rank: "4" }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node4
+      initContainers:
+        - name: baixar-binarios
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - >
+              cd /opt/llama &&
+              curl -sL https://github.com/ggml-org/llama.cpp/releases/download/b12818/llama-b12818-bin-ubuntu-x64.tar.gz
+              | tar xz --strip-components=1 &&
+              test -x ggml-rpc-server && test -f libggml-rpc.so
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+      containers:
+        - name: rpc
+          # Imagem oficial pelas bibliotecas de sistema (libgomp); o binario
+          # vem da release, via emptyDir. Ver 00-binarios.md.
+          image: ghcr.io/ggml-org/llama.cpp:server@sha256:535b0b2eb8e184668698ebe8204f86ed5e57825965fc5b81b9992c556822e6b9
+          command: ["/opt/llama/ggml-rpc-server"]
+          args: ["-H", "0.0.0.0", "-p", "50052", "-t", "2", "-c"]
+          env:
+            - { name: LD_LIBRARY_PATH, value: /opt/llama }
+          ports:
+            - { name: rpc, containerPort: 50052 }
+          # r5.large tem ~1500m alocavel. Pede 1000m para garantir o nucleo e
+          # deixa o teto solto: em PP o token espera o rank mais lento, logo
+          # estrangular CPU aqui falsearia a medicao.
+          resources:
+            requests: { cpu: 1000m, memory: 2Gi }
+            limits:   { memory: 12Gi }
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+      volumes:
+        - name: bin
+          emptyDir: {}

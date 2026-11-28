@@ -1,0 +1,93 @@
+# FASE A -- o coordenador (rank raiz) no node5.
+#
+# Carrega o GGUF do disco local e empurra as camadas para os 4 ranks pelo
+# backend RPC. Fica no node5 de proposito: e onde esta o volume de 80 GB com o
+# modelo, e e o no FORA dos 4 ranks medidos, para que o I/O de disco, a
+# tokenizacao e o sampling do raiz nao contaminem a medicao.
+#
+# IMPORTANTE -- ele herda o label "app: motor", ou seja, responde no MESMO
+# Service "motor:8080" que o motor provisorio da fase 2. Isso e o teste da
+# portabilidade que o plano promete: LangGraph e n8n continuam apontando para
+# http://motor:8080/v1 e nao mudam uma linha ao trocar 1 no por 4 ranks.
+# Por isso o aplicar.sh zera o Deployment "motor" antes -- senao o Service
+# balancearia entre os dois.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: motor-fase-a
+  namespace: llm
+  labels: { app: motor, fase: a }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: motor, fase: a }
+  template:
+    metadata:
+      labels: { app: motor, fase: a }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node5
+      initContainers:
+        - name: baixar-binarios
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - >
+              cd /opt/llama &&
+              curl -sL https://github.com/ggml-org/llama.cpp/releases/download/b12818/llama-b12818-bin-ubuntu-x64.tar.gz
+              | tar xz --strip-components=1 &&
+              test -x llama-server && test -f libggml-rpc.so
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+      containers:
+        - name: llama-server
+          # Mesmo build b12818 dos ranks: o protocolo RPC do llama.cpp nao
+          # garante compatibilidade entre builds diferentes.
+          image: ghcr.io/ggml-org/llama.cpp:server@sha256:535b0b2eb8e184668698ebe8204f86ed5e57825965fc5b81b9992c556822e6b9
+          command: ["/opt/llama/llama-server"]
+          args:
+            - "--host"
+            - "0.0.0.0"
+            - "--port"
+            - "8080"
+            - "-m"
+            - "/models/gguf/Qwen3-30B-A3B-Q4_K_M.gguf"
+            - "--alias"
+            - "qwen3-30b-a3b"
+            # Os 4 ranks entram como devices. A divisao de camadas segue a
+            # memoria livre que cada um reporta; sendo 4 r5.large iguais, sai
+            # equilibrada sem --tensor-split.
+            - "--rpc"
+            - "rank1:50052,rank2:50052,rank3:50052,rank4:50052"
+            # Todas as camadas para os ranks: o coordenador nao deve computar,
+            # senao o node5 entra na medicao pela porta dos fundos.
+            - "-ngl"
+            - "99"
+            - "-c"
+            - "4096"
+            - "-t"
+            - "2"
+          env:
+            - { name: LD_LIBRARY_PATH, value: /opt/llama }
+          ports:
+            - { name: http, containerPort: 8080 }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            # Carregar 17,3 GiB e distribuir por 4 ranks leva minutos.
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            failureThreshold: 60
+          resources:
+            # O coordenador le o GGUF por mmap e envia os tensores; as camadas
+            # moram nos ranks. O pico aqui e page cache, que e reclamavel.
+            requests: { cpu: 300m, memory: 1Gi }
+            limits:   { memory: 8Gi }
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+            - { name: models, mountPath: /models, readOnly: true }
+      volumes:
+        - name: bin
+          emptyDir: {}
+        - name: models
+          hostPath: { path: /models, type: Directory }
