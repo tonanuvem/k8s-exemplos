@@ -55,21 +55,25 @@ de espera em relógio no `DESCRICAO.md`.
 
 ## Concorrência: quatro alunos ao mesmo tempo
 
-| simultâneas | tok/s por requisição | **agregado** | pior TTFT |
-| ---: | :--- | ---: | ---: |
-| 1 | 7,62 | 7,62 | 1,5 s |
-| 2 | 3,79 · 4,23 | 8,02 | 3,5 s |
-| 4 | 3,81 · 3,38 · 2,53 · 3,32 | **13,04** | 6,4 s |
+Vazão = tokens entregues ÷ relógio até a última requisição terminar. Somar os
+`tps` por requisição, como fiz na primeira leitura, infla o número: aquele
+`tps` exclui o tempo de fila.
 
-A previsão registrada em `60-concorrencia.yaml` antes de medir dizia "agregado
-entre 10 e 20 tok/s, ou ~7,6 se o gargalo forem os 2 vCPU". Saiu **13,04**: o
-batching amortiza a leitura dos pesos, que é o gargalo em CPU.
+| simultâneas | 4 slots | 1 slot (`-np 1`) | pior TTFT, 4 slots | pior TTFT, 1 slot |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 6,26 | 5,79 | 1,5 s | 1,7 s |
+| 2 | 6,74 | 6,44 | 3,5 s | 12,0 s |
+| 4 | **9,03** | 6,09 | **6,4 s** | 25,4 s |
 
-Isso contrasta com a Fase D, onde em PP **distribuído** o agregado ficou fixo
-em ~4,7 tok/s. A diferença não é o `-np` — o build sobe com quatro slots de
-qualquer forma, o que invalidou a leitura original da Fase D (ver a correção
-no `DESCRICAO.md`). É a topologia: lote em um nó amortiza memória; lote
-atravessando RPC paga ida e volta por token.
+Os slots compram **+48% de vazão e fila justa**: com um slot só, as quatro
+requisições rodam à velocidade cheia uma após a outra (7,5–7,8 tok/s cada) e a
+última começa em 25,5 s; com quatro slots, cada uma cai para ~3,3 tok/s e
+todas começam em ~6 s.
+
+Em PP distribuído o mesmo controle (`66`) deu só **+14%** (2,96 → 3,41): lote
+em um nó amortiza banda de memória, lote atravessando RPC paga ida e volta por
+token. Ver a tabela única no `DESCRICAO.md`, que recalcula todas as corridas
+com a mesma métrica.
 
 Quatro alunos simultâneos: ~3,3 tok/s cada, 300 tokens em 1 min 37 s, primeira
 palavra em ~6 s. Além de quatro, enfileira — não medido.

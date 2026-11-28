@@ -947,48 +947,73 @@ multiplicou nada**: a vazão agregada ficou fixa em ~4,7 tok/s.
 > diferença real era o arranjo do KV (unificado de 16k contra quatro fatias de
 > 4k). "Igual a `-np 1`" era comparar uma configuração consigo mesma.
 >
-> O que sobrevive: os números por requisição, a comparação PP contra TP, e o
-> fato de que em PP distribuído a vazão agregada não cresce. O que cai: a
-> atribuição desse não-crescimento ao `-np`. E a Fase F mostra que a
-> explicação era outra — em **um nó** o batching multiplica de verdade.
+> Com o controle de verdade medido (tarefas `65` e `66`, `-np 1` explícito), o
+> efeito dos slots aparece — e é menor do que eu disse nas duas versões
+> anteriores desta seção. Ver a tabela única abaixo.
 >
 > Nota de arqueologia: o nome do log `63-concorrencia-17b-1slot` ficou errado
 > pela mesma razão e foi mantido como está, porque renomear log de medição
 > apaga rastro.
 
-O que de fato acontece, visível na velocidade **por requisição**:
+> ⚠️ **Segunda correção, mesma noite: a métrica de vazão agregada estava
+> errada.** Eu somava os `tps` por requisição. Esse número exclui o tempo que
+> a requisição passou na fila, então somá-lo **infla a vazão** — some quatro
+> requisições que nunca correram juntas e você "mede" paralelismo que não
+> houve. Daí saíram os "~4,7 tok/s" do PP e os "13,04" da Fase F.
+>
+> A métrica honesta é **tokens entregues ÷ relógio**, com relógio = instante
+> em que a última requisição terminou. Recalculei assim **todas** as corridas,
+> a partir dos logs originais. É o que está na tabela abaixo, e é a única
+> tabela de concorrência deste documento que vale.
 
-| simultâneas | PP: tok/s por requisição | TP: tok/s por requisição |
-| ---: | :--- | :--- |
-| 1 | 4,33 | 5,55 |
-| 2 | 2,37 · 2,41 | 5,35 · 5,55 |
-| 4 | 1,02 · 1,29 · 1,31 · 1,04 | 5,54 · 5,54 · 5,50 · 5,51 |
+### A tabela única, com 4 requisições simultâneas
 
-São dois regimes completamente diferentes:
+Vazão = tokens entregues ÷ relógio até a última terminar. Todas as corridas
+recalculadas do mesmo jeito, a partir dos logs originais:
 
-- **PP divide.** A vazão total fica fixa em ~4,7 tok/s e é repartida entre as
-  requisições. Todo mundo é atendido ao mesmo tempo, devagar. É **fila justa**.
-- **TP enfileira.** Cada requisição roda à velocidade cheia, uma após a outra.
-  Os TTFT das quatro saíram em **5,7 · 22,3 · 38,6 · 58,9 s** — a quarta
-  esperou um minuto só para começar. É **primeiro a chegar, primeiro a ser
-  servido**, e o `runHttpServer` serial do `dllama-api` explica exatamente isso.
+| configuração | slots | **vazão agregada** | por requisição | **pior TTFT** |
+| :--- | ---: | ---: | ---: | ---: |
+| `Qwen3-1,7B`, 1 nó | 4 | **9,03 tok/s** | 3,26 | **6,4 s** |
+| `Qwen3-1,7B`, 1 nó | 4 fatiado | 8,95 | 3,23 | 6,2 s |
+| `Qwen3-1,7B`, 1 nó | **1** | 6,09 | 7,63 | 25,4 s |
+| `Qwen3-30B-A3B` TP (`dllama`) | — | **3,75** | 5,52 | **58,9 s** |
+| `Qwen3-30B-A3B` PP, 4 nós | 4 | 3,36 | 1,17 | 23,8 s |
+| `Qwen3-30B-A3B` PP, 4 nós | 4 (default) | 3,41 | 1,32 | 25,2 s |
+| `Qwen3-30B-A3B` PP, 4 nós | **1** | 2,96 | 4,31 | 65,5 s |
 
-| 4 simultâneas | vazão agregada | pior TTFT |
-| :--- | ---: | ---: |
-| PP | **~4,7 tok/s** | 25 s |
-| TP | ~3,6 tok/s | **59 s** |
+Três leituras, e duas delas corrigem o que estava publicado aqui:
 
-**Para sala de aula, PP ganha** — por fila justa e maior vazão agregada, não
-por batching. Com 30 alunos, o TP faria o último esperar ~8 minutos pelo
-primeiro token, enquanto o PP daria a todos um fluxo lento mas imediato.
+1. **Os slots compram vazão, mas pouca.** Em um nó, +48% (6,09 → 9,03). Em PP
+   distribuído, **+14%** (2,96 → 3,41). A previsão original de "2 a 3×" pelo
+   continuous batching estava errada, e a correção anterior — "em um nó o
+   batching multiplica 1,7×" — também, por causa da métrica.
+2. **O que os slots compram de verdade é justiça.** Em um nó o pior TTFT cai
+   de 25,4 s para 6,4 s; em PP, de 65,5 s para 23,8 s. É a diferença entre
+   "todos esperam um pouco" e "o último espera um minuto". Para trinta alunos,
+   é essa coluna que decide, não a vazão.
+3. **A vazão agregada do TP é a MAIOR entre as configurações de 30B** — 3,75
+   contra 3,36–3,41 do PP. Isto **inverte** o que eu havia escrito ("para sala
+   de aula, PP ganha, por fila justa e maior vazão agregada"). PP ganha **só**
+   pela fila justa: pior TTFT de 23,8 s contra 58,9 s. Em vazão, o TP ganha de
+   pouco, e com 30 alunos sua fila FIFO fica impraticável de qualquer forma.
+
+E um achado que não é correção, é consequência: **com `-np 1`, o PP se comporta
+exatamente como o TP** — velocidade cheia por requisição, fila FIFO, pior TTFT
+de 65,5 s contra 58,9 s. Ou seja, a diferença de comportamento entre as duas
+engines sob carga **não é pipeline contra tensor**: é **ter slots contra não
+ter**. O `dllama-api` não tem o mecanismo; o `llama-server` tem e vem ligado.
+Isso reescreve a razão da recomendação, mantendo a recomendação.
 
 Então a matriz de decisão tem três linhas, e nenhuma engine ganha todas:
 
-| cenário | engine |
-| :--- | :--- |
-| um usuário, contexto longo (RAG) | **TP** (`distributed-llama`) |
-| muitos usuários simultâneos (aula) | **PP** (`llama.cpp` RPC) |
-| modelo que não cabe em 4 nós (`gpt-oss-120b`) | **PP**, por ser a única que roda em 5 nós |
+| cenário | engine | por quê |
+| :--- | :--- | :--- |
+| um usuário, contexto longo (RAG) | **TP** (`distributed-llama`) | 3,9× a geração do PP em 8k |
+| muitos usuários simultâneos (aula) | **PP** (`llama.cpp` RPC) | pior TTFT de 23,8 s contra 58,9 s — **não** por vazão, que é 3,4 contra 3,75 a favor do TP |
+| modelo que não cabe em 4 nós (`gpt-oss-120b`) | **PP** | é a única que roda em 5 nós |
+
+A linha da aula merece a ressalva: o que o PP tem e o TP não é **slot**, não
+pipeline. Se o `dllama-api` ganhasse uma fila de slots, essa linha mudaria.
 
 ## 1 nó contra 4 nós: distribuir só vale quando o modelo não cabe
 
@@ -1124,37 +1149,39 @@ a vantagem que justificava a troca desaparece.
 
 Manifestos em `faseF/`, tarefas `60` a `64` da fila.
 
-## Concorrência em UM nó: aqui o batching multiplica
+## Concorrência em UM nó, com o controle de um slot
 
-O mesmo `concorrencia.sh`, no `Qwen3-1,7B` em um nó, sem RPC:
+O mesmo `concorrencia.sh`, no `Qwen3-1,7B` em um nó, sem RPC. Vazão = tokens
+÷ relógio (ver a correção de métrica na seção anterior):
 
-| simultâneas | tok/s por requisição | **agregado** | pior TTFT |
-| ---: | :--- | ---: | ---: |
-| 1 | 7,62 | 7,62 | 1,5 s |
-| 2 | 3,79 · 4,23 | 8,02 | 3,5 s |
-| 4 | 3,81 · 3,38 · 2,53 · 3,32 | **13,04** | 6,4 s |
+| simultâneas | 4 slots: agregado | 1 slot: agregado | pior TTFT, 4 slots | pior TTFT, 1 slot |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 6,26 | 5,79 | 1,5 s | 1,7 s |
+| 2 | 6,74 | 6,44 | 3,5 s | 12,0 s |
+| 4 | **9,03** | 6,09 | **6,4 s** | 25,4 s |
 
-Com `-np 4` explícito (quatro fatias de KV de 4k em vez de uma unificada de
-16k), o resultado é o mesmo dentro do ruído: 7,52 / 8,45 / **12,93**.
+Com um slot, a velocidade **por requisição** fica cheia (7,5 a 7,8 tok/s nas
+quatro) e os TTFT saem em 1,8 · 9,5 · 17,9 · 25,5 s — fila FIFO pura. Com
+quatro slots, cada uma cai para ~3,3 tok/s e todas começam em ~6 s.
 
-**A previsão registrada antes de medir dizia "agregado entre 10 e 20 tok/s se
-o batching amortizar a leitura dos pesos, ou ~7,6 se o gargalo forem os 2
-vCPU".** Saiu 13,0: o batching amortiza. Ler 1,03 GiB de pesos uma vez e
-produzir quatro tokens custa menos que ler quatro vezes — o gargalo em CPU é
-banda de memória, e é exatamente isso que o lote ataca.
+A previsão registrada antes de medir dizia "agregado entre 10 e 20 tok/s se o
+batching amortizar, ou ~7,6 se o gargalo forem os 2 vCPU". **Saiu 9,03: entre
+as duas.** O lote amortiza a leitura dos pesos, mas não o suficiente para
+chegar perto do dobro — os 2 vCPU limitam.
 
-Duas coisas a registrar como **não explicadas**:
+Para a aula, a conta honesta: **quatro alunos simultâneos recebem ~3,3 tok/s
+cada, ou seja, 300 tokens em 1 min 37 s, com primeira palavra em ~6 s.** Além
+de quatro, enfileira — não medido. E o ganho de vazão de distribuir a carga
+entre vários nós de 1,7B (em vez de mais slots num nó) é o próximo degrau
+óbvio, porque aí cada nó tem seus próprios 2 vCPU e sua própria banda.
+
+Duas coisas ficam **não explicadas**:
 
 1. O ganho não é monótono em eficiência: de 1 para 2 simultâneas o agregado
-   sobe só 5% (7,62 → 8,02), e de 2 para 4 sobe 63%. Se fosse amortização
-   limpa, o ganho de 1→2 deveria aparecer.
-2. O arranjo do KV (unificado contra fatiado) não mudou nada mensurável, o que
-   é informação útil: dá para usar a janela inteira em cada slot sem pagar por
-   isso em vazão.
-
-Para a aula, a conta fica: **quatro alunos simultâneos recebem ~3,3 tok/s cada,
-isto é, 300 tokens em 1 min 37 s, com primeira palavra em ~6 s.** Além de
-quatro, as requisições enfileiram nos slots — e isso ainda não foi medido.
+   sobe 8%, e de 2 para 4 sobe 34%.
+2. O arranjo do KV (unificado de 16k contra quatro fatias de 4k) não mudou
+   nada mensurável — informação útil: dá para usar a janela inteira em cada
+   slot sem pagar em vazão.
 
 # Tabela comparativa: quantos segundos de espera, de verdade
 

@@ -3,9 +3,16 @@
 # E o mesmo coordenador da Fase A mais um argumento: -np 4.
 #
 # Por que isso existe como variante e nao como ajuste no manifest da Fase A:
-# os numeros das Fases A, B e C foram todos tirados com UM slot, e mudar o
-# manifest original invalidaria a comparacao com eles. Aqui o label e
-# "fase: d", entao convive no repositorio sem reescrever historia.
+# mudar o manifest original invalidaria a comparacao com os numeros ja
+# publicados. Aqui o label e "fase: d", entao convive no repositorio sem
+# reescrever historia.
+#
+# CORRECAO: este cabecalho dizia que "os numeros das Fases A, B e C foram
+# todos tirados com UM slot". Falso -- o build b12818 sobe com QUATRO slots
+# sem -np, com KV unificado de 16k. Os numeros de UMA requisicao continuam
+# valendo (um pedido usa um slot, e a janela era a cheia), mas esta fase NAO
+# e "4 slots contra 1": e KV fatiado contra KV unificado. O controle de um
+# slot de verdade esta em 55-um-slot.yaml.
 #
 # ATENCAO ao -c: no llama.cpp o -c e o KV TOTAL, dividido entre os slots.
 # Com "-c 16384 -np 4" cada slot fica com 4.096 tokens, nao 16.384. Qualquer

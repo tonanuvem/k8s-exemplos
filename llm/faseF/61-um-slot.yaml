@@ -1,0 +1,86 @@
+# FASE F, controle -- o Qwen3-1,7B com UM slot DE VERDADE.
+#
+# O par 63/64 mediu 13,04 e 12,93 tok/s agregados com 4 simultaneas, e isso
+# foi lido como "o batching multiplica 1,7x sobre as 7,62 de uma requisicao".
+# A leitura depende de 7,62 ser mesmo o numero de UM slot -- e nao e: o build
+# sobe com quatro slots sem -np, entao as 7,62 sairam de uma requisicao numa
+# engine com quatro slots ociosos.
+#
+# PREVISAO REGISTRADA ANTES DE MEDIR: 1 requisicao em -np 1 deve dar as
+# mesmas ~7,6 tok/s, porque slot ocioso nao consome banda de memoria. Com 4
+# simultaneas em -np 1, o agregado deve CAIR para perto de 7,6 (fila), em vez
+# dos 13,0. Se as 4 simultaneas em um slot derem 13 tambem, entao o ganho nao
+# vinha do batching e a explicacao da Fase F esta errada.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: motor-fase-f17b-np1
+  namespace: llm
+  labels: { app: motor, fase: f17b-np1 }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: motor, fase: f17b-np1 }
+  template:
+    metadata:
+      labels: { app: motor, fase: f17b-np1 }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node5
+      initContainers:
+        - name: baixar-binarios
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - >
+              cd /opt/llama &&
+              curl -sL https://github.com/ggml-org/llama.cpp/releases/download/b12818/llama-b12818-bin-ubuntu-x64.tar.gz
+              | tar xz --strip-components=1 &&
+              test -x llama-server && test -f libggml-rpc.so
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+      containers:
+        - name: llama-server
+          image: ghcr.io/ggml-org/llama.cpp:server@sha256:535b0b2eb8e184668698ebe8204f86ed5e57825965fc5b81b9992c556822e6b9
+          command: ["/opt/llama/llama-server"]
+          args:
+            - "--host"
+            - "0.0.0.0"
+            - "--port"
+            - "8080"
+            - "-m"
+            - "/models/gguf/Qwen3-1.7B-Q4_K_M.gguf"
+            - "--alias"
+            - "qwen3-1.7b"
+            # NAO e "ligar os slots": o build b12818 ja sobe com quatro
+            # slots sem -np. A diferenca real em relacao ao motor-fase-f17b
+            # e o arranjo do KV -- aqui quatro fatias de 4.096, lah uma
+            # unificada de 16.384. Medido: nao muda a vazao.
+            - "-np"
+            - "1"
+            - "-c"
+            - "16384"
+            - "-t"
+            - "2"
+          env:
+            - { name: LD_LIBRARY_PATH, value: /opt/llama }
+          ports:
+            - { name: http, containerPort: 8080 }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 60
+          resources:
+            requests: { cpu: 1000m, memory: 2Gi }
+            limits:   { memory: 8Gi }
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+            - { name: models, mountPath: /models, readOnly: true }
+      volumes:
+        - name: bin
+          emptyDir: {}
+        - name: models
+          hostPath: { path: /models, type: Directory }
