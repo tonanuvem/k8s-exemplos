@@ -1,0 +1,95 @@
+# FASE F, concorrencia -- o Qwen3-1,7B com 4 slots em UM no.
+#
+# Separado do 50-pequenos.yaml de proposito, pela mesma razao que a Fase D
+# nao mexeu na Fase A: os numeros de 1 slot ja estao publicados, e trocar o
+# -np no mesmo Deployment os invalidaria.
+#
+# A pergunta e a da aula: 7,58 tok/s com UM aluno e bom; e com trinta? Este
+# manifesto responde a primeira metade (quatro ao mesmo tempo), que e o que
+# a infraestrutura do lab permite medir sem distorcer.
+#
+# ATENCAO ao -c: no llama.cpp o -c e o KV TOTAL, dividido entre os slots.
+# Com "-c 16384 -np 4" cada slot fica com 4.096 tokens de janela -- o que
+# ainda e mais do que qualquer prompt de aula, mas tem de constar do numero
+# publicado.
+#
+# PREVISAO REGISTRADA ANTES DE MEDIR: a Fase D mostrou que em PP distribuido
+# o -np 4 nao multiplicou nada -- DIVIDIU uma vazao agregada fixa de ~4,7
+# tok/s. Aqui a topologia e outra (um no, sem RPC, sem sincronismo de rede),
+# entao o batching tem chance real de amortizar a leitura dos pesos: ler
+# 1,03 GiB uma vez e produzir quatro tokens custa menos que ler quatro
+# vezes. Palpite: agregado entre 10 e 20 tok/s, isto e, de 2,5 a 5 tok/s por
+# aluno com quatro simultaneos. Se o agregado ficar em ~7,6, o gargalo nao
+# era banda de memoria e sim os 2 vCPU, e a conclusao para a aula muda:
+# assistente para uma turma exige mais nos servindo em paralelo, nao um no
+# com mais slots.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: motor-fase-f17b-np4
+  namespace: llm
+  labels: { app: motor, fase: f17b-np4 }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: motor, fase: f17b-np4 }
+  template:
+    metadata:
+      labels: { app: motor, fase: f17b-np4 }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node5
+      initContainers:
+        - name: baixar-binarios
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - >
+              cd /opt/llama &&
+              curl -sL https://github.com/ggml-org/llama.cpp/releases/download/b12818/llama-b12818-bin-ubuntu-x64.tar.gz
+              | tar xz --strip-components=1 &&
+              test -x llama-server && test -f libggml-rpc.so
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+      containers:
+        - name: llama-server
+          image: ghcr.io/ggml-org/llama.cpp:server@sha256:535b0b2eb8e184668698ebe8204f86ed5e57825965fc5b81b9992c556822e6b9
+          command: ["/opt/llama/llama-server"]
+          args:
+            - "--host"
+            - "0.0.0.0"
+            - "--port"
+            - "8080"
+            - "-m"
+            - "/models/gguf/Qwen3-1.7B-Q4_K_M.gguf"
+            - "--alias"
+            - "qwen3-1.7b"
+            # A unica diferenca em relacao ao motor-fase-f17b.
+            - "-np"
+            - "4"
+            - "-c"
+            - "16384"
+            - "-t"
+            - "2"
+          env:
+            - { name: LD_LIBRARY_PATH, value: /opt/llama }
+          ports:
+            - { name: http, containerPort: 8080 }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 60
+          resources:
+            requests: { cpu: 1000m, memory: 2Gi }
+            limits:   { memory: 8Gi }
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+            - { name: models, mountPath: /models, readOnly: true }
+      volumes:
+        - name: bin
+          emptyDir: {}
+        - name: models
+          hostPath: { path: /models, type: Directory }

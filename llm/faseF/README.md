@@ -37,7 +37,25 @@ em vez de 1,03 GiB), por isso o 1,7B vem do `unsloth`.
 
 ## Resultados
 
-A medir — tarefas `60`, `61` e `62` da fila no master.
+| modelo | previsto | **medido, curto** | erro | prefill | TTFT | **~2.000 tok** |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `Qwen3-8B` (Fase C) | — | 1,90 tok/s | — | 183 ms/tok | 8,4 s | 1,32 tok/s |
+| `Qwen3-4B` | ~3,8 | **3,44 tok/s** | −9% | 97 ms/tok | 4,3 s | 1,90 tok/s |
+| `Qwen3-1,7B` | ~8,9 | **7,58 tok/s** | −15% | 40 ms/tok | **1,8 s** | 4,14 tok/s |
+
+A régua errou para baixo nas duas, como estava previsto acima, e o prefill
+seguiu parâmetros quase exatamente (fatores 1,89 e 2,4 para 2× e 2,35× menos
+parâmetros). O palpite do README original — "os 183 ms/token do 8B devem cair
+para ~90 e ~40" — saiu 97 e 40.
+
+**O 1,7B é a primeira configuração deste projeto que se parece com um
+assistente:** primeiro token em 1,8 s e 7,58 tok/s. Uma resposta de 300 tokens
+sai em 41 s, contra ~17 s de um modelo comercial de raciocínio. Ver a tabela
+de espera em relógio no `DESCRICAO.md`.
+
+O que a tabela acima não diz, e decide a escolha: **qualidade.** Velocidade
+está resolvida; o que falta é medir o que cada degrau acerta. Isso não é
+medição de infraestrutura e ainda não está no plano.
 
 ## O que isso decide
 

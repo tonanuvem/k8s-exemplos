@@ -1023,7 +1023,7 @@ prefill; o `gemma-4-12B` perde nos dois, em prompt curto e em prompt longo.
 Então a conclusão da Fase C não só se mantém, endurece: distribuir um modelo
 que cabe não é neutro, é **negativo**, e o quanto depende do modelo.
 
-## Fase F — o degrau de baixo da escada, em medição
+## Fase F — o degrau de baixo da escada
 
 A Fase C decidiu **onde** a rota `simples` do Model Routing roda: em 1 nó.
 Falta o **tamanho**. Os 1,90 tok/s do `Qwen3-8B` em um nó são uma palavra a
@@ -1051,7 +1051,162 @@ trocaria os bytes por peso, e em CPU é a banda de memória que manda. O
 repositório oficial `Qwen/Qwen3-1.7B-GGUF` só publica Q8_0 (1,8 GB em vez de
 1,03 GiB), por isso o 1,7B vem do `unsloth`.
 
-Manifestos em `faseF/`, tarefas `60`, `61` e `62` da fila.
+### Medido
+
+| modelo | ativos | previsto | **medido, curto** | erro | prefill | TTFT |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `Qwen3-8B` | 8B | — | 1,90 tok/s | — | 183 ms/tok | 8,4 s |
+| `Qwen3-4B` | 4B | ~3,8 | **3,44 tok/s** | −9% | 97 ms/tok | 4,3 s |
+| `Qwen3-1,7B` | 1,7B | ~8,9 | **7,58 tok/s** | −15% | 40 ms/tok | **1,8 s** |
+
+Execuções individuais:
+
+```
+4B    curto  tps 3.47 / 3.40 / 3.45      ttft 4.51 / 3.90 / 4.63 s
+4B    longo  tps 1.88 / 1.92             ttft 188.19 / 188.77 s   (2.039 tok)
+1,7B  curto  tps 7.61 / 7.62 / 7.51      ttft 1.71 / 1.76 / 1.97 s
+1,7B  longo  tps 4.10 / 4.18             ttft 73.58 / 73.71 s     (2.039 tok)
+```
+
+**A régua errou 9% e 15%, as duas vezes para baixo** — a direção que ficou
+registrada antes de medir. Ela degrada ao extrapolar, mas de forma previsível,
+o que é o que se pede de um instrumento de planejamento.
+
+O **prefill**, por outro lado, segue parâmetros ativos quase exatamente:
+183 → 97 ms/token para metade dos parâmetros (fator 1,89), e 97 → 40 para
+2,35× menos (fator 2,4). Prefill é matmul puro sobre o prompt; geração carrega
+custo fixo por token que não encolhe com o modelo. É essa diferença que faz a
+régua errar para baixo na geração e acertar no prefill.
+
+### O contexto cobra mais caro do modelo pequeno
+
+| modelo | geração, curto | geração, ~2.000 tok | queda |
+| :--- | ---: | ---: | ---: |
+| `gemma-4-12B` | 1,26 | 1,08 | −14% |
+| `Qwen3-8B` | 1,90 | 1,32 | −31% |
+| `Qwen3-4B` | 3,44 | 1,90 | **−45%** |
+| `Qwen3-1,7B` | 7,58 | 4,14 | **−45%** |
+
+Parece contraintuitivo e tem mecanismo plausível: o custo de atender a 2.000
+tokens de KV por token gerado **não encolhe junto com os parâmetros** na mesma
+proporção, então quanto menor o modelo, maior a fração do tempo que é atenção
+sobre contexto em vez de matmul de pesos. **Não isolado** — isolar exigiria
+variar a janela com o modelo fixo e medir atenção separada do resto.
+
+A consequência prática é direta: o ganho de descer a escada **só se realiza em
+prompt curto**. Em 2.000 tokens o 4B (1,90) empata com o 8B em prompt curto, e
+a vantagem que justificava a troca desaparece.
+
+Manifestos em `faseF/`, tarefas `60` a `64` da fila.
+
+# Tabela comparativa: quantos segundos de espera, de verdade
+
+Tudo o que foi medido, convertido na única unidade que decide uso em sala:
+**quanto tempo o aluno espera pela resposta inteira.** Taxa em tok/s é
+instrumento de diagnóstico; o que se sente é o relógio.
+
+Premissas, explícitas porque mudam todos os números:
+
+- **resposta de 300 tokens** — um parágrafo denso ou uma explicação curta.
+- tempo total = TTFT medido + 300 ÷ geração medida.
+- **um usuário por vez.** Concorrência está nas tarefas `63` e `64`.
+- todas as medidas com nonce, motor aquecido e `prompt_tokens` lido do motor.
+
+## O baseline: um modelo aceitável, não o mais rápido
+
+O objetivo do projeto nunca foi competir com o que há de mais rápido no
+mercado, então comparar com a classe "flash" (200–450 tok/s) só produz um
+número grande e inútil. O baseline certo é um modelo que **as pessoas usam
+para trabalho de verdade e que é lento pelos padrões do mercado**:
+`Claude Opus 4.5` em modo raciocínio, que a Artificial Analysis mede em
+**~46–48 tok/s com TTFT de 10,6 a 17,7 s** — as duas páginas da mesma fonte
+discordam, provavelmente por serem instantâneas diferentes.
+
+Esse TTFT de dois dígitos não é defeito de medição: **em modelo de raciocínio
+o primeiro token é de raciocínio, não de resposta** — exatamente a armadilha
+que nos custou um fator de 100 na Fase A. Quem usa espera mesmo esse tempo.
+
+Para não depender de um só ponto, a tabela traz também um baseline sem
+raciocínio, de 50 tok/s e TTFT de 1 s, que é a faixa de medianas publicadas
+para modelos de ponta em uso interativo.
+
+## Cenário 1 — pergunta curta, resposta de 300 tokens
+
+É o caso do assistente de aula: o aluno digita duas linhas.
+
+| configuração | TTFT | geração | **espera total** | a mais que o Opus 4.5 | a mais que 50 tok/s |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| mercado, 50 tok/s | 1,0 s | 50 tok/s | **7 s** | — | — |
+| `Opus 4.5` raciocínio | 10,6 s | 46 tok/s | **17 s** | — | +10 s |
+| **`Qwen3-1,7B`, 1 nó** | **1,8 s** | 7,58 tok/s | **41 s** | **+24 s** (2,4×) | +34 s (5,9×) |
+| `Qwen3-4B`, 1 nó | 4,3 s | 3,44 tok/s | 1 min 32 s | +1 min 14 s (5,3×) | +1 min 25 s |
+| `Qwen3-30B-A3B` TP, 4 nós | 5,1 s | 5,79 tok/s | 57 s | +40 s (3,3×) | +50 s (8,1×) |
+| `Qwen3-30B-A3B` PP, 4 nós | 7,5 s | 4,01 tok/s | 1 min 22 s | +1 min 5 s (4,8×) | +1 min 15 s |
+| `Qwen3-8B`, 1 nó | 8,4 s | 1,90 tok/s | 2 min 46 s | +2 min 29 s (9,7×) | +2 min 39 s |
+| `gemma-4-12B`, 1 nó | 15,6 s | 1,26 tok/s | 4 min 14 s | +3 min 57 s (14,8×) | +4 min 7 s |
+
+**O número que importa: 24 segundos.** É o quanto o `Qwen3-1,7B` em um nó de
+2 vCPU fica atrás de um modelo comercial de raciocínio que as pessoas usam
+todo dia. E o primeiro token aparece **antes** do comercial — 1,8 s contra
+10,6 a 17,7 s — porque o que nos falta é velocidade de geração, não latência
+de arranque.
+
+## Cenário 2 — documento de ~2.000 tokens, resposta de 300
+
+É o caso RAG: colar um texto e pedir resumo ou correção.
+
+| configuração | TTFT | geração | **espera total** | a mais que o Opus 4.5 |
+| :--- | ---: | ---: | ---: | ---: |
+| mercado, 50 tok/s | 1,5 s | 50 tok/s | **8 s** | — |
+| `Opus 4.5` raciocínio | ~11 s | 46 tok/s | **18 s** | — |
+| **`Qwen3-1,7B`, 1 nó** | 1 min 14 s | 4,14 tok/s | **2 min 26 s** | **+2 min 9 s** (8,3×) |
+| `Qwen3-30B-A3B` TP, 4 nós | 4 min 1 s | 4,93 tok/s | 5 min 2 s | +4 min 44 s (17,2×) |
+| `Qwen3-4B`, 1 nó | 3 min 8 s | 1,90 tok/s | 5 min 46 s | +5 min 29 s (19,8×) |
+| `Qwen3-30B-A3B` PP, 4 nós | 3 min 24 s | 2,03 tok/s | 5 min 52 s | +5 min 34 s (20,1×) |
+| `Qwen3-8B`, 1 nó | 5 min 28 s | 1,32 tok/s | 9 min 15 s | +8 min 57 s (31,7×) |
+| `gemma-4-12B`, 1 nó | 9 min 11 s | 1,08 tok/s | 13 min 49 s | +13 min 32 s (47,3×) |
+
+Aqui a conta vira. **O prefill domina**, e prefill em CPU é aritmética bruta
+sobre o prompt inteiro: 2.000 tokens custam de 1 a 9 minutos *antes* da
+primeira palavra. O 1,7B segura 2 min 26 s no total; o resto passa de 5 min.
+
+## Cenário 3 — 8.000 tokens, resposta de 300
+
+| configuração | **espera total** | a mais que o Opus 4.5 |
+| :--- | ---: | ---: |
+| `Opus 4.5` raciocínio | ~19 s | — |
+| `Qwen3-30B-A3B` PP, 4 nós | **24 min 9 s** | +23 min 50 s |
+| `Qwen3-30B-A3B` TP, 4 nós | **25 min 26 s** | +25 min 7 s |
+
+Nenhuma escolha de engine muda a ordem de grandeza. **Prompt de 8k não é
+cenário de uso desta infraestrutura**, é cenário de teste de limite.
+
+## O que a tabela decide
+
+1. **Viável, com escopo.** `Qwen3-1,7B` em um nó, prompt curto: 41 s contra
+   17 s de um comercial de raciocínio. Para um assistente que responde
+   dúvidas de aula, 24 s a mais é desconforto, não impedimento.
+2. **Prompt curto é parte do projeto, não detalhe de uso.** De 50 para 2.000
+   tokens de entrada, a espera do 1,7B sai de 41 s para 2 min 26 s — e dos
+   outros, para 5 a 14 min. Qualquer desenho de RAG aqui tem de cortar
+   contexto de forma agressiva.
+3. **O MoE de 30B distribuído é o melhor dos "grandes", e perde do 1,7B em
+   relógio.** 57 s contra 41 s em prompt curto. Ele existe no plano para
+   provar que distribuir funciona e para rodar o que não cabe em um nó, não
+   porque seja o caminho do assistente.
+4. **O gargalo é geração, não arranque.** Em prompt curto nosso TTFT já é
+   melhor que o de um modelo de raciocínio comercial.
+
+### Três coisas que esta tabela NÃO diz
+
+- **Nada sobre qualidade.** `Qwen3-1,7B` e `Opus 4.5` não são comparáveis em
+  acerto, e aqui só se comparou relógio. A escolha do modelo do assistente
+  precisa de uma medida de qualidade que este plano ainda não tem.
+- **Nada sobre turma.** Todos os números são de um usuário por vez.
+- **Os números comerciais não são nossa medição.** São de benchmarks
+  públicos de terceiros, com definições de "output speed" que divergem entre
+  si, e a própria fonte se contradiz no TTFT do `Opus 4.5` (10,59 contra
+  17,7 s). Leia como ordem de grandeza.
 
 # Referência: quanto mais lento que ChatGPT, Gemini ou Claude?
 
