@@ -66,7 +66,10 @@ spec:
             - "/models/gguf/Qwen3-1.7B-Q4_K_M.gguf"
             - "--alias"
             - "qwen3-1.7b"
-            # A unica diferenca em relacao ao motor-fase-f17b.
+            # NAO e "ligar os slots": o build b12818 ja sobe com quatro
+            # slots sem -np. A diferenca real em relacao ao motor-fase-f17b
+            # e o arranjo do KV -- aqui quatro fatias de 4.096, lah uma
+            # unificada de 16.384. Medido: nao muda a vazao.
             - "-np"
             - "4"
             - "-c"

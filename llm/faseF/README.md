@@ -53,6 +53,29 @@ assistente:** primeiro token em 1,8 s e 7,58 tok/s. Uma resposta de 300 tokens
 sai em 41 s, contra ~17 s de um modelo comercial de raciocínio. Ver a tabela
 de espera em relógio no `DESCRICAO.md`.
 
+## Concorrência: quatro alunos ao mesmo tempo
+
+| simultâneas | tok/s por requisição | **agregado** | pior TTFT |
+| ---: | :--- | ---: | ---: |
+| 1 | 7,62 | 7,62 | 1,5 s |
+| 2 | 3,79 · 4,23 | 8,02 | 3,5 s |
+| 4 | 3,81 · 3,38 · 2,53 · 3,32 | **13,04** | 6,4 s |
+
+A previsão registrada em `60-concorrencia.yaml` antes de medir dizia "agregado
+entre 10 e 20 tok/s, ou ~7,6 se o gargalo forem os 2 vCPU". Saiu **13,04**: o
+batching amortiza a leitura dos pesos, que é o gargalo em CPU.
+
+Isso contrasta com a Fase D, onde em PP **distribuído** o agregado ficou fixo
+em ~4,7 tok/s. A diferença não é o `-np` — o build sobe com quatro slots de
+qualquer forma, o que invalidou a leitura original da Fase D (ver a correção
+no `DESCRICAO.md`). É a topologia: lote em um nó amortiza memória; lote
+atravessando RPC paga ida e volta por token.
+
+Quatro alunos simultâneos: ~3,3 tok/s cada, 300 tokens em 1 min 37 s, primeira
+palavra em ~6 s. Além de quatro, enfileira — não medido.
+
+## O que falta
+
 O que a tabela acima não diz, e decide a escolha: **qualidade.** Velocidade
 está resolvida; o que falta é medir o que cada degrau acerta. Isso não é
 medição de infraestrutura e ainda não está no plano.

@@ -29,6 +29,17 @@
 # Com "-c 16384 -np 4" cada slot fica com 4.096. Nao e o mesmo que 16k por
 # requisicao, e isso tem de constar de qualquer numero publicado.
 #
+# ATENCAO ao DEFAULT do -np, que custou uma conclusao errada: o build b12818
+# sobe com QUATRO slots sem -np nenhum, com KV unificado. Conferido na linha
+# de inicializacao do proprio motor:
+#
+#   sem -np :  n_slots = 4, n_ctx_slot = 16384, kv_unified = 'true'
+#   com -np 4:  n_slots = 4, n_ctx_slot =  4096, kv_unified = 'false'
+#
+# Logo "sem -np" NAO e um teste de um slot. Para medir um slot de verdade,
+# passar "-np 1" explicitamente. A primeira bateria de concorrencia comparou
+# duas configuracoes de quatro slots acreditando comparar 4 contra 1.
+#
 # PREVISAO REGISTRADA ANTES DE MEDIR:
 #   TP (dllama)  -> vazao agregada PLANA; latencia cresce linear com a
 #                   concorrencia, porque e fila pura.

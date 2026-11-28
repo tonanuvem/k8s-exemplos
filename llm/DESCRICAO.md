@@ -928,8 +928,33 @@ escolha de paralelismo resolve isso.
 ## Concorrência: minha previsão errou o mecanismo e acertou o veredito
 
 Previsão registrada: vazão agregada plana em TP, crescente em PP "talvez 2-3×"
-por causa do continuous batching. **O batching não multiplicou nada** — e
-`-np 4` ficou igual a `-np 1`.
+por causa do continuous batching. Em PP distribuído **o batching não
+multiplicou nada**: a vazão agregada ficou fixa em ~4,7 tok/s.
+
+> ⚠️ **Correção de 28/11, à noite.** Eu havia escrito aqui que "`-np 4` ficou
+> igual a `-np 1`" e usado isso como evidência de que o batching não funciona.
+> **Nunca houve uma execução com um slot.** A tarefa `20-concorrencia-pp-1slot`
+> usou o `motor-fase-a`, que não passa `-np` — e o build b12818 do
+> `llama-server` **já sobe com quatro slots por padrão**. Conferido no próprio
+> motor, lendo a linha de inicialização dos dois Deployments da Fase F:
+>
+> ```
+> sem -np :  n_slots = 4, n_ctx_slot = 16384, kv_unified = 'true'
+> com -np 4:  n_slots = 4, n_ctx_slot =  4096, kv_unified = 'false'
+> ```
+>
+> Ou seja, as duas tarefas mediram a MESMA contagem de slots; a única
+> diferença real era o arranjo do KV (unificado de 16k contra quatro fatias de
+> 4k). "Igual a `-np 1`" era comparar uma configuração consigo mesma.
+>
+> O que sobrevive: os números por requisição, a comparação PP contra TP, e o
+> fato de que em PP distribuído a vazão agregada não cresce. O que cai: a
+> atribuição desse não-crescimento ao `-np`. E a Fase F mostra que a
+> explicação era outra — em **um nó** o batching multiplica de verdade.
+>
+> Nota de arqueologia: o nome do log `63-concorrencia-17b-1slot` ficou errado
+> pela mesma razão e foi mantido como está, porque renomear log de medição
+> apaga rastro.
 
 O que de fato acontece, visível na velocidade **por requisição**:
 
@@ -1098,6 +1123,38 @@ prompt curto**. Em 2.000 tokens o 4B (1,90) empata com o 8B em prompt curto, e
 a vantagem que justificava a troca desaparece.
 
 Manifestos em `faseF/`, tarefas `60` a `64` da fila.
+
+## Concorrência em UM nó: aqui o batching multiplica
+
+O mesmo `concorrencia.sh`, no `Qwen3-1,7B` em um nó, sem RPC:
+
+| simultâneas | tok/s por requisição | **agregado** | pior TTFT |
+| ---: | :--- | ---: | ---: |
+| 1 | 7,62 | 7,62 | 1,5 s |
+| 2 | 3,79 · 4,23 | 8,02 | 3,5 s |
+| 4 | 3,81 · 3,38 · 2,53 · 3,32 | **13,04** | 6,4 s |
+
+Com `-np 4` explícito (quatro fatias de KV de 4k em vez de uma unificada de
+16k), o resultado é o mesmo dentro do ruído: 7,52 / 8,45 / **12,93**.
+
+**A previsão registrada antes de medir dizia "agregado entre 10 e 20 tok/s se
+o batching amortizar a leitura dos pesos, ou ~7,6 se o gargalo forem os 2
+vCPU".** Saiu 13,0: o batching amortiza. Ler 1,03 GiB de pesos uma vez e
+produzir quatro tokens custa menos que ler quatro vezes — o gargalo em CPU é
+banda de memória, e é exatamente isso que o lote ataca.
+
+Duas coisas a registrar como **não explicadas**:
+
+1. O ganho não é monótono em eficiência: de 1 para 2 simultâneas o agregado
+   sobe só 5% (7,62 → 8,02), e de 2 para 4 sobe 63%. Se fosse amortização
+   limpa, o ganho de 1→2 deveria aparecer.
+2. O arranjo do KV (unificado contra fatiado) não mudou nada mensurável, o que
+   é informação útil: dá para usar a janela inteira em cada slot sem pagar por
+   isso em vazão.
+
+Para a aula, a conta fica: **quatro alunos simultâneos recebem ~3,3 tok/s cada,
+isto é, 300 tokens em 1 min 37 s, com primeira palavra em ~6 s.** Além de
+quatro, as requisições enfileiram nos slots — e isso ainda não foi medido.
 
 # Tabela comparativa: quantos segundos de espera, de verdade
 
