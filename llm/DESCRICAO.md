@@ -984,16 +984,103 @@ ganho de "4 nós" para casos em que há escolha.
 
 ## O argumento MoE, com três pontos de medição
 
-Mesmo prompt de ~2.035 tokens, mesma janela:
+Prompt longo (~1,8–2,0 mil tokens; o tokenizador do gemma produz menos tokens
+para o mesmo texto), mesma janela de 16k:
 
 | modelo | ativos | arquivo | topologia | geração |
 | :--- | ---: | ---: | :--- | ---: |
 | `Qwen3-30B-A3B` | 3B | 17,0 GiB | 4 nós | **2,03 tok/s** |
 | `Qwen3-8B` | 8B | 4,68 GiB | 4 nós | 1,44 tok/s |
 | `Qwen3-8B` | 8B | 4,68 GiB | 1 nó | 1,32 tok/s |
+| `gemma-4-12B` | 12B | 6,50 GiB | 1 nó | 1,08 tok/s |
 
-O MoE de 30B é **1,4× mais rápido que o denso de 8B**, ocupando 3,6× mais
-disco. "MoE muda tudo em CPU" deixou de ser aritmética.
+O MoE de 30B é **1,4× mais rápido que o denso de 8B e 1,9× que o de 12B**,
+ocupando 2,6 a 3,6× mais disco. "MoE muda tudo em CPU" deixou de ser
+aritmética.
+
+### A régua de parâmetros ativos acertou na casa decimal
+
+Previsão registrada **antes** de medir o gemma, escalando os 1,90 tok/s do
+`Qwen3-8B` em 1 nó por parâmetros ativos (8B → 12B): **~1,25 tok/s**.
+Medido: **1,26** (1,26 / 1,26 / 1,25 em três execuções).
+
+Isso promove a régua de heurística a instrumento de planejamento: dá para
+prever o custo de um modelo antes de baixar 60 GB.
+
+### E o gemma em 4 nós é PIOR que em 1 nó
+
+| `gemma-4-12B`, prompt curto | 1 nó | 4 nós |
+| :--- | ---: | ---: |
+| geração | **1,26 tok/s** | 0,90 tok/s (**−29%**) |
+| prefill por token | **318 ms** | 400 ms |
+
+Na Fase C o `Qwen3-8B` em 4 nós ganhava 5%; o `gemma-4-12B` **perde 29%**.
+Então a conclusão da Fase C não só se mantém, endurece: distribuir um modelo
+que cabe não é neutro, é **negativo**, e o quanto depende do modelo. (O lado
+de prompt longo em 4 nós ainda estava medindo quando isto foi escrito.)
+
+# Referência: quanto mais lento que ChatGPT, Gemini ou Claude?
+
+Pedido para dar escala aos números. **Importante sobre a procedência:** as
+linhas comerciais abaixo **não são medição nossa**. São faixas de benchmarks
+públicos de terceiros (Artificial Analysis e testes independentes, consultados
+em 28/11/2026), com três ressalvas que impedem tratá-las como número exato:
+
+1. Os benchmarks divergem na definição de "output speed" — algumas versões
+   incluem o TTFT na taxa, outras contam só depois do primeiro token.
+2. O TTFT publicado é quase sempre de **prompt curto**. Para prompt de 8.000
+   tokens a linha comercial é estimativa, marcada como tal.
+3. Em modelos de raciocínio, o TTFT publicado conta o primeiro token de
+   **raciocínio**, não de resposta — a mesma armadilha que nos custou um fator
+   de 100 na Fase A. Comparar TTFT entre serviços diferentes exige saber disso.
+
+Então leia a tabela como **ordem de grandeza**, que é para o que serve.
+
+| | geração (tok/s) | TTFT, prompt curto |
+| :--- | ---: | ---: |
+| Classe "flash/lite" comercial (GPU) | ~200–450 | ~0,35–0,5 s |
+| Classe frontier comercial (GPU) | ~50–90 | ~0,6–1,0 s |
+| **Nosso melhor: TP, prompt curto** | **5,79** | **5,0 s** |
+| Nosso PP, prompt curto | 4,01 | 7,6 s |
+| Nosso TP, 2.040 tokens | 4,93 | 239 s |
+| Nosso PP, 2.040 tokens | 2,03 | 204 s |
+| Nosso TP, 7.959 tokens | 2,75 | 1.420 s |
+| Nosso PP, 7.959 tokens | 0,71 | 1.031 s |
+
+## Os fatores, contra a classe frontier (~60 tok/s, ~0,8 s)
+
+| cenário nosso | geração | TTFT |
+| :--- | ---: | ---: |
+| TP, prompt curto | **10× mais lento** | 6× mais lento |
+| PP, prompt curto | 15× mais lento | 10× mais lento |
+| TP, 2.040 tokens | 12× mais lento | **~100–200× mais lento** |
+| PP, 7.959 tokens | **85× mais lento** | **~500–1.400× mais lento** |
+
+(Os fatores de TTFT em prompt longo usam uma estimativa de 1–2 s para o lado
+comercial, porque prefill em GPU corre a milhares de tokens/s. Não é número
+publicado; é conta de ordem de grandeza.)
+
+## O que esses fatores querem dizer na prática
+
+**A geração está a um fator de 10, e isso é melhor do que parece.** 5,79 tok/s
+é ~4 palavras por segundo — mais lento que ler confortavelmente, mas um texto
+de 100 tokens sai em 17 s. Para uma aula que *demonstra* inferência, é
+aceitável. O fator de 10 contra um datacenter com GPU, rodando num cluster de
+4 máquinas de 2 vCPU sem GPU nenhuma, é na verdade o resultado positivo do
+projeto — e só é possível por causa do MoE: um denso de footprint parecido
+estaria a um fator de 100.
+
+**O TTFT em prompt longo está a um fator de 100 a 1.000, e é aí que o projeto
+não compete.** 2.040 tokens de contexto custam 3,5 min antes da primeira
+palavra; 8.000 custam de 17 a 24 min. Nenhuma escolha de engine, paralelismo ou
+quantização muda a ordem de grandeza disso, porque prefill em CPU é
+aritmética bruta sem o paralelismo massivo da GPU.
+
+**Conclusão para sala de aula**, somando com a concorrência: o cluster serve
+para *mostrar como funciona* e para cargas de prompt curto com vários alunos em
+fila justa (PP). Não serve para RAG interativo nem para substituir um
+assistente comercial. E essa é uma conclusão medida, não uma impressão — que é
+exatamente o que o plano pedia da matriz de decisão.
 
 # Roteiro das fases seguintes (28/11/2026)
 
