@@ -1,0 +1,204 @@
+# FASE E -- gemma-4-12B denso em 1 no e em 4 nos.
+#
+# Fecha o argumento "MoE muda tudo em CPU", que hoje tem um lado so medido.
+# O gemma-4-12B QAT q4_0 (6,50 GiB) cabe em um r5.large E distribui em 4,
+# igual ao Qwen3-8B da Fase C -- entao da as duas topologias com o mesmo
+# modelo, e permite a comparacao que interessa:
+#
+#   Qwen3-30B-A3B   MoE,   3B ativos, 17,0 GiB  -> so distribuido
+#   gemma-4-12B     denso, 12B ativos, 6,50 GiB -> 1 no e 4 nos
+#   Qwen3-8B        denso,  8B ativos, 4,68 GiB -> 1 no e 4 nos (Fase C)
+#
+# Com os tres, "velocidade segue parametros ATIVOS, nao tamanho do arquivo"
+# passa a ter tres pontos e nao um.
+#
+# Previsao registrada antes de medir, escalando os 1,90 tok/s medidos do
+# Qwen3-8B em 1 no por parametros ativos (8B -> 12B): ~1,25 tok/s em 1 no, e
+# praticamente o mesmo em 4 nos, porque a Fase C mostrou que distribuir um
+# modelo que cabe rende de 5 a 9%.
+#
+# Nota: o repositorio do gemma tem um mmproj (e multimodal). Nao baixamos --
+# o llama-server roda o modelo em modo texto sem ele, e visao nao esta no
+# escopo de nenhuma medicao do plano.
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: baixar-modelo-gemma
+  namespace: llm
+spec:
+  backoffLimit: 6
+  template:
+    spec:
+      restartPolicy: OnFailure
+      nodeSelector:
+        kubernetes.io/hostname: node5
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+      containers:
+        - name: baixar
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              D=/models/gguf
+              A="$D/gemma-4-12b-it-qat-q4_0.gguf"
+              ESPERADO=6975879296
+              mkdir -p "$D"
+              ATUAL=$(stat -c %s "$A" 2>/dev/null || echo 0)
+              if [ "$ATUAL" = "$ESPERADO" ]; then
+                echo "ja baixado: $A ($ATUAL bytes)"; exit 0
+              fi
+              echo "baixando (atual: $ATUAL de $ESPERADO bytes)..."
+              curl -fsSL -C - -o "$A" \
+                https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf/resolve/main/gemma-4-12b-it-qat-q4_0.gguf
+              FINAL=$(stat -c %s "$A")
+              test "$FINAL" = "$ESPERADO" || { echo "tamanho errado: $FINAL"; exit 1; }
+              echo "ok: $FINAL bytes"
+          volumeMounts:
+            - { name: models, mountPath: /models }
+      volumes:
+        - name: models
+          hostPath: { path: /models, type: Directory }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: motor-fase-e1
+  namespace: llm
+  labels: { app: motor, fase: e1 }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: motor, fase: e1 }
+  template:
+    metadata:
+      labels: { app: motor, fase: e1 }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node5
+      initContainers:
+        - name: baixar-binarios
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - >
+              cd /opt/llama &&
+              curl -sL https://github.com/ggml-org/llama.cpp/releases/download/b12818/llama-b12818-bin-ubuntu-x64.tar.gz
+              | tar xz --strip-components=1 &&
+              test -x llama-server && test -f libggml-rpc.so
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+      containers:
+        - name: llama-server
+          image: ghcr.io/ggml-org/llama.cpp:server@sha256:535b0b2eb8e184668698ebe8204f86ed5e57825965fc5b81b9992c556822e6b9
+          command: ["/opt/llama/llama-server"]
+          args:
+            - "--host"
+            - "0.0.0.0"
+            - "--port"
+            - "8080"
+            - "-m"
+            - "/models/gguf/gemma-4-12b-it-qat-q4_0.gguf"
+            - "--alias"
+            - "gemma-4-12b"
+            # SEM --rpc: as camadas ficam no node5.
+            - "-c"
+            - "16384"
+            - "-t"
+            - "2"
+          env:
+            - { name: LD_LIBRARY_PATH, value: /opt/llama }
+          ports:
+            - { name: http, containerPort: 8080 }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            failureThreshold: 60
+          resources:
+            requests: { cpu: 1000m, memory: 2Gi }
+            limits:   { memory: 12Gi }
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+            - { name: models, mountPath: /models, readOnly: true }
+      volumes:
+        - name: bin
+          emptyDir: {}
+        - name: models
+          hostPath: { path: /models, type: Directory }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: motor-fase-e4
+  namespace: llm
+  labels: { app: motor, fase: e4 }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: motor, fase: e4 }
+  template:
+    metadata:
+      labels: { app: motor, fase: e4 }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node5
+      initContainers:
+        - name: baixar-binarios
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - >
+              cd /opt/llama &&
+              curl -sL https://github.com/ggml-org/llama.cpp/releases/download/b12818/llama-b12818-bin-ubuntu-x64.tar.gz
+              | tar xz --strip-components=1 &&
+              test -x llama-server && test -f libggml-rpc.so
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+      containers:
+        - name: llama-server
+          image: ghcr.io/ggml-org/llama.cpp:server@sha256:535b0b2eb8e184668698ebe8204f86ed5e57825965fc5b81b9992c556822e6b9
+          command: ["/opt/llama/llama-server"]
+          args:
+            - "--host"
+            - "0.0.0.0"
+            - "--port"
+            - "8080"
+            - "-m"
+            - "/models/gguf/gemma-4-12b-it-qat-q4_0.gguf"
+            - "--alias"
+            - "gemma-4-12b"
+            # Os 4 ranks da Fase A, outra vez sem alterar faseA/40-ranks.yaml.
+            - "--rpc"
+            - "rank1:50052,rank2:50052,rank3:50052,rank4:50052"
+            - "-ngl"
+            - "99"
+            - "-c"
+            - "16384"
+            - "-t"
+            - "2"
+          env:
+            - { name: LD_LIBRARY_PATH, value: /opt/llama }
+          ports:
+            - { name: http, containerPort: 8080 }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            failureThreshold: 60
+          resources:
+            requests: { cpu: 1000m, memory: 2Gi }
+            limits:   { memory: 12Gi }
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+            - { name: models, mountPath: /models, readOnly: true }
+      volumes:
+        - name: bin
+          emptyDir: {}
+        - name: models
+          hostPath: { path: /models, type: Directory }

@@ -72,14 +72,18 @@ primeira medição inventou.
 
 **Na geração TP ganha, e o que decide é como cada uma degrada com contexto:**
 
-| | prompt curto | 2.040 tokens | queda |
+| | prompt curto | 2.040 tokens | 7.959 tokens |
 | :--- | ---: | ---: | ---: |
-| PP | 4,01 tok/s | 1,91 tok/s | **−52%** |
-| TP | 5,79 tok/s | 4,93 tok/s | −15% |
+| PP | 4,01 tok/s | 2,03 tok/s | **0,71 tok/s** |
+| TP | 5,79 tok/s | 4,93 tok/s | **2,75 tok/s** |
+| vantagem TP | 1,44× | 2,4× | **3,9×** |
 
-Em pipeline, a atenção sobre um KV de 2.040 tokens atravessa os ranks em
-sequência e a geração cai pela metade. Em tensor parallelism cada nó tem sua
-fatia do KV e calcula a atenção em paralelo, então a queda é de 15%.
+Em pipeline, a atenção sobre um KV longo atravessa os ranks em sequência. Em
+tensor parallelism cada nó tem sua fatia do KV e calcula em paralelo. O 8k,
+medido depois, fechou a questão: as **duas** desabam com contexto (TP −53%,
+PP −82%), mas a vantagem relativa do TP **cresce monotonicamente**. Ver os
+números completos em [`../DESCRICAO.md`](../DESCRICAO.md), seção "Resultados da
+bateria de 28/11".
 
 **Isso inverte a matriz de decisão que eu havia publicado.** A versão errada
 dizia "TP para geração, PP para RAG". O RAG é justamente onde TP ganha mais:
@@ -289,9 +293,8 @@ sem a camada de cima saber.
 - **`--nbatches`**, botão intocado da Fase B. É onde o prefill empatado poderia
   virar prefill vencido.
 - **Baseline de 1 nó** para dimensionar o ganho absoluto das duas.
-- **Contexto ainda maior** (8k, 16k): a 2.040 tokens a geração do PP já caiu
-  52% e a do TP 15%. Saber se a curva do TP também desaba em algum ponto é o
-  que fecha o caso para RAG de verdade — e exige subir o `--max-seq-len`, hoje
-  em 4.096 nas duas fases.
+- ~~Contexto ainda maior (8k)~~ — **medido**: a vantagem do TP sobe para 3,9×
+  em 7.959 tokens. Falta 16k de prompt, mas 8k já custa de 17 a 24 min até o
+  primeiro token, então o limite prático chegou antes do limite técnico.
 - **`node4` ocioso**: medir TP em 2 nós daria o escalonamento (2 → 4) e diria
   se vale quebrar o layout de disco para usar os 4 nós "certos".

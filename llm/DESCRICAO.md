@@ -877,6 +877,124 @@ pergunta de viabilidade, e o custo/1M tokens contra `1x g6f.large`.
 
 Gere um template de tabela comparativa com pesos (Facilidade de Deploy no K8s, Velocidade em CPU, Tolerância a Falhas, Maturidade da API OpenAI-Compatible, Integração com n8n/LangGraph) para embasar a decisão técnica e executiva.
 
+# Resultados da bateria de 28/11: contexto, concorrência e 1 nó contra 4
+
+Tudo medido pela fila ([`fila/`](fila)), com nonce anti-cache, aquecimento
+explícito e `prompt_tokens` lido do motor. Consolidação em
+`fila/resultados.csv` e `fila/resultados.md`.
+
+## Primeiro, o controle: a janela não é confundimento
+
+A Fase C usa janela de 16k, e as medidas de 2.040 tokens das Fases A e B foram
+tiradas com 4k. Antes de comparar, medi o mesmo prompt nas duas janelas:
+
+| Fase A, prompt de ~2.035 tokens | prefill | geração |
+| :--- | ---: | ---: |
+| janela de 4.096 | 111 ms/token | 1,91 tok/s |
+| janela de 16.384 | **100 ms/token** | **2,03 tok/s** |
+
+A janela maior é, se algo, marginalmente **mais rápida**. Então não contamina
+nada, e as comparações entre fases com janelas diferentes valem. Valeu medir:
+eu tinha chegado a ler os dados ao contrário e quase publiquei que a janela
+custava 31% de geração.
+
+## Contexto de 8k: a vantagem do TP cresce, não encolhe
+
+| prompt | PP (`llama.cpp` RPC) | TP (`distributed-llama`) | vantagem TP |
+| :--- | ---: | ---: | ---: |
+| ~46 tokens | 4,01 tok/s | 5,79 tok/s | 1,44× |
+| 2.040 tokens | 2,03 tok/s | 4,93 tok/s | 2,4× |
+| **7.959 tokens** | **0,71 tok/s** | **2,75 tok/s** | **3,9×** |
+
+| prefill por token | PP | TP |
+| :--- | ---: | ---: |
+| ~46 tokens | 162 ms | 111 ms |
+| 2.035 tokens | 100 ms | 118 ms |
+| 7.959 tokens | **129 ms** | 178 ms |
+
+Duas correções a leituras minhas anteriores:
+
+1. Eu havia escrito que "a curva do TP também desaba" e tratado isso como
+   empate. Desaba (5,79 → 2,75, −53%), mas a do PP **despenca** (4,01 → 0,71,
+   −82%). A vantagem relativa do TP **cresce monotonicamente** com o contexto.
+   Para RAG, a conclusão da Fase B não só se mantém, se reforça.
+2. No prefill o PP vira melhor a partir de ~2k e abre vantagem em 8k (129
+   contra 178 ms/token). O lote do `llama.cpp` amortiza, o do `dllama` não.
+
+E um número que decide a viabilidade de RAG aqui, independente de engine:
+**7.959 tokens custam de 17 a 24 minutos até o primeiro token.** Nenhuma
+escolha de paralelismo resolve isso.
+
+## Concorrência: minha previsão errou o mecanismo e acertou o veredito
+
+Previsão registrada: vazão agregada plana em TP, crescente em PP "talvez 2-3×"
+por causa do continuous batching. **O batching não multiplicou nada** — e
+`-np 4` ficou igual a `-np 1`.
+
+O que de fato acontece, visível na velocidade **por requisição**:
+
+| simultâneas | PP: tok/s por requisição | TP: tok/s por requisição |
+| ---: | :--- | :--- |
+| 1 | 4,33 | 5,55 |
+| 2 | 2,37 · 2,41 | 5,35 · 5,55 |
+| 4 | 1,02 · 1,29 · 1,31 · 1,04 | 5,54 · 5,54 · 5,50 · 5,51 |
+
+São dois regimes completamente diferentes:
+
+- **PP divide.** A vazão total fica fixa em ~4,7 tok/s e é repartida entre as
+  requisições. Todo mundo é atendido ao mesmo tempo, devagar. É **fila justa**.
+- **TP enfileira.** Cada requisição roda à velocidade cheia, uma após a outra.
+  Os TTFT das quatro saíram em **5,7 · 22,3 · 38,6 · 58,9 s** — a quarta
+  esperou um minuto só para começar. É **primeiro a chegar, primeiro a ser
+  servido**, e o `runHttpServer` serial do `dllama-api` explica exatamente isso.
+
+| 4 simultâneas | vazão agregada | pior TTFT |
+| :--- | ---: | ---: |
+| PP | **~4,7 tok/s** | 25 s |
+| TP | ~3,6 tok/s | **59 s** |
+
+**Para sala de aula, PP ganha** — por fila justa e maior vazão agregada, não
+por batching. Com 30 alunos, o TP faria o último esperar ~8 minutos pelo
+primeiro token, enquanto o PP daria a todos um fluxo lento mas imediato.
+
+Então a matriz de decisão tem três linhas, e nenhuma engine ganha todas:
+
+| cenário | engine |
+| :--- | :--- |
+| um usuário, contexto longo (RAG) | **TP** (`distributed-llama`) |
+| muitos usuários simultâneos (aula) | **PP** (`llama.cpp` RPC) |
+| modelo que não cabe em 4 nós (`gpt-oss-120b`) | **PP**, por ser a única que roda em 5 nós |
+
+## 1 nó contra 4 nós: distribuir só vale quando o modelo não cabe
+
+Detalhe em [`faseC/README.md`](faseC/README.md). `Qwen3-8B` denso, mesmo
+modelo nas duas topologias:
+
+| | 1 nó | 4 nós | |
+| :--- | ---: | ---: | :--- |
+| geração, prompt curto | 1,90 tok/s | 2,00 tok/s | +5,3% |
+| geração, 2.038 tokens | 1,32 tok/s | 1,44 tok/s | +9,1% |
+| prefill, prompt curto | **183 ms/token** | 251 ms/token | 4 nós pior |
+
+**Quatro vezes a CPU compra de 5 a 9% de geração, e piora o prefill.** A
+previsão registrada antes de medir acertou a faixa. Isso não contradiz as Fases
+A e B — lá o modelo de 17,0 GiB não cabia nos 14,3 GiB de um nó, então
+distribuir era a única opção, não a mais rápida. O erro seria generalizar o
+ganho de "4 nós" para casos em que há escolha.
+
+## O argumento MoE, com três pontos de medição
+
+Mesmo prompt de ~2.035 tokens, mesma janela:
+
+| modelo | ativos | arquivo | topologia | geração |
+| :--- | ---: | ---: | :--- | ---: |
+| `Qwen3-30B-A3B` | 3B | 17,0 GiB | 4 nós | **2,03 tok/s** |
+| `Qwen3-8B` | 8B | 4,68 GiB | 4 nós | 1,44 tok/s |
+| `Qwen3-8B` | 8B | 4,68 GiB | 1 nó | 1,32 tok/s |
+
+O MoE de 30B é **1,4× mais rápido que o denso de 8B**, ocupando 3,6× mais
+disco. "MoE muda tudo em CPU" deixou de ser aritmética.
+
 # Roteiro das fases seguintes (28/11/2026)
 
 Nomes e tamanhos conferidos no HuggingFace agora, porque os do plano original
