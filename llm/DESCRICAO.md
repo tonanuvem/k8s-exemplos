@@ -877,6 +877,73 @@ pergunta de viabilidade, e o custo/1M tokens contra `1x g6f.large`.
 
 Gere um template de tabela comparativa com pesos (Facilidade de Deploy no K8s, Velocidade em CPU, Tolerância a Falhas, Maturidade da API OpenAI-Compatible, Integração com n8n/LangGraph) para embasar a decisão técnica e executiva.
 
+# Roteiro das fases seguintes (28/11/2026)
+
+Nomes e tamanhos conferidos no HuggingFace agora, porque os do plano original
+não batiam: `gemma-4-12b` está em `google/gemma-4-12B-it-qat-q4_0-gguf`,
+`Devstral-Small-2-24B` em `unsloth/Devstral-Small-2-24B-Instruct-2512-GGUF`,
+`gpt-oss-120b` em `ggml-org/gpt-oss-120b-GGUF`.
+
+| modelo | tipo | ativos | GGUF | cabe em |
+| :--- | :--- | ---: | ---: | :--- |
+| `Qwen3-8B` | denso | 8B | 4,68 GiB | 1 nó |
+| `gemma-4-12B-it` QAT q4_0 | denso | 12B | 6,50 GiB | 1 nó |
+| `Devstral-Small-2-24B` Q4_K_M | denso | 24B | 13,35 GiB | 1 nó (justo) |
+| `Qwen3-30B-A3B` Q4 | **MoE** | 3B | 17,0–17,3 GiB | 2+ nós |
+| `gpt-oss-120b` MXFP4 | **MoE** | 5,1B | **59,03 GiB** | **5 nós** |
+
+## A restrição que isso revelou: o maior modelo só roda na engine que perdeu
+
+`gpt-oss-120b` tem 59,03 GiB e **não cabe em 4 nós** (4 × 14,3 = 57,2 GiB
+úteis, antes de qualquer overhead). Precisa de 5. Mas o `distributed-llama` só
+roda em **2^n** nós, e 8 nós é impossível aqui: master + 8 workers + VM do
+code-server = 10 instâncias, contra o teto de 9 da conta.
+
+Então **o maior modelo do plano só pode rodar em `llama.cpp` RPC**, que aceita
+qualquer número de ranks — a engine que perdeu a comparação da Fase B. É uma
+inversão que nenhuma medição de velocidade mostraria, e muda a conclusão da
+matriz de decisão: TP ganha em velocidade, PP ganha em **alcance**.
+
+## Previsões por parâmetros ativos, para priorizar o que medir
+
+A régua é a mesma: em CPU a geração é governada por parâmetros ativos. Base
+medida em 4 nós, prompt curto: PP 4,01 tok/s e TP 5,79 tok/s com 3B ativos.
+
+| modelo | ativos | previsão em PP, 4–5 nós |
+| :--- | ---: | ---: |
+| `gpt-oss-120b` | 5,1B | **~2,4 tok/s** |
+| `gemma-4-12B` | 12B | ~1,0 tok/s |
+| `Devstral-Small-2-24B` | 24B | ~0,5 tok/s |
+| `Llama 3.3 70B` | 70B | **~0,17 tok/s** |
+
+**Isso reordena a escada do plano.** `Llama 3.3 70B` aparecia como "sim" em 4
+nós porque a conta de RAM fecha, mas a ~0,17 tok/s uma resposta de 100 tokens
+leva 10 minutos: ele vale como **controle negativo** deliberado — a prova de
+que caber na RAM não é o mesmo que ser utilizável — e não como candidato.
+O `gpt-oss-120b`, ao contrário, é o único modelo grande da escada com
+velocidade plausível, e só existe distribuído. É o modelo-vitrine do projeto.
+
+## Ordem proposta
+
+1. **Fase C** — `Qwen3-8B` em 1 nó contra 4 nós. Em execução. Decide se
+   distribuir vale a pena quando o modelo cabe.
+2. **Concorrência** — 1, 2 e 4 requisições simultâneas, nas duas engines, sem
+   baixar modelo novo. É o teste mais decisivo que falta: em PP cada rank fica
+   em ~0,4 núcleo, então há CPU ociosa de sobra, e é plausível que PP vire o
+   jogo. A aula é concorrente.
+3. **Denso contra MoE no mesmo nó** — `gemma-4-12B` QAT (6,50 GiB) cabe em 1 nó
+   *e* distribui em 4, então fecha o argumento "MoE muda tudo em CPU" com o
+   mesmo modelo nas duas topologias.
+4. **`gpt-oss-120b` em 5 ranks PP** — o modelo-vitrine, e o único cenário em
+   que o cluster é a única opção possível.
+5. **Fluxos n8n + Model Routing com dois motores** — a camada de entregável.
+6. **FinOps e trilha de GPU** — custo por 1M tokens contra `1x g6f.large`, que
+   o plano marca como linha obrigatória.
+7. **Caos / resiliência** — derrubar um rank durante a geração.
+
+Os itens 1 a 4 são medição; 5 a 7 fecham os entregáveis. Nada aqui depende de
+modelo que não exista: todos os cinco GGUF estão com URL e tamanho conferidos.
+
 # Restrições Obrigatórias (Ambiente AWS Academy)
 - **Compatibilidade estrita com AWS Academy (Learner Lab / Vocareum):**
   - **Instâncias EC2 (validado por dry-run em 2026-11-27 — ver `AWSACADEMY-RESTRICOES.md`):**
