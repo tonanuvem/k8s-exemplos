@@ -31,7 +31,26 @@
 #    reaproveita prefixo comum, entao mexer no inicio invalida tudo. Nonce no
 #    fim nao resolveria nada.
 #
-# 2. prompt_tokens vindo do motor, nao estimado.
+# 2. AQUECIMENTO explicito antes das execucoes medidas.
+#
+#    Isto NAO contradiz o nonce. Sao dois efeitos diferentes:
+#
+#    - cache de KV: reaproveita o PROMPT anterior. E o que o nonce mata,
+#      porque medir prefill com cache mede o cache.
+#    - page-in do modelo: a primeira requisicao depois que o pod sobe pagina
+#      17 GiB de mmap do EBS para a RAM. Nao tem nada a ver com o prompt, e
+#      aparece como um outlier na primeira execucao: medimos TTFT de 5,02 s
+#      numa execucao seguida de 0,32 s, e de 7,20 s numa primeira execucao
+#      com nonce.
+#
+#    O aquecimento e um prompt CURTO e descartado. Curto porque basta tocar
+#    os pesos; com prompt de 8.000 tokens um aquecimento custaria 16 min.
+#
+#    Antes isto acontecia por acidente -- a chamada de contagem de tokens
+#    servia de aquecimento. Com PROMPT_TOKENS informado essa chamada nao
+#    acontece, entao o aquecimento virou explicito.
+#
+# 3. prompt_tokens vindo do motor, nao estimado.
 #
 #    "~2000 tokens" por contagem de palavras erra feio em portugues e erra
 #    DIFERENTE em cada tokenizador. O script faz uma chamada nao-streamada com
@@ -113,6 +132,17 @@ if [ -z "$PROMPT_TOKENS" ]; then
 else
   CONTAGEM="informados via PROMPT_TOKENS"
 fi
+
+# Aquecimento: prompt curto, resposta minima, resultado descartado. Pagina os
+# pesos do EBS para a RAM e tira o outlier da primeira execucao medida.
+echo "aquecendo o motor (paginar o modelo do EBS)..."
+python3 -c '
+import json, secrets, sys
+json.dump({"messages": [{"role": "user", "content":
+           f"[{secrets.token_hex(8)}] /no_think Oi."}],
+           "max_tokens": 1, "temperature": 0}, sys.stdout)
+' > /tmp/aquece.json
+postar /tmp/aquece.json http://motor:8080/v1/chat/completions > /dev/null 2>&1 || true
 
 echo "prompt: $([ "$TOKENS" = 0 ] && echo curto || echo "longo (alvo $TOKENS)") -- $PROMPT_TOKENS tokens $CONTAGEM"
 echo "nonce novo em cada execucao, para nao medir cache de prefixo"

@@ -106,8 +106,51 @@ daí ~1,7 núcleo ocupado em cada um, contra ~0,4.
 (São médias amostradas pelo metrics-server, não perfilamento; servem para o
 sentido do efeito, que é grande, e não para a terceira casa decimal.)
 
-PP, em troca, mal usa a rede. TP sincroniza a cada camada, e é por isso que o
-ganho fica em 35% e não em 4×: a rede do cluster come o resto.
+### Não é a rede: medido, e não deduzido
+
+A primeira versão desta seção dizia que "o ganho para em 44% e não em 4× porque
+TP sincroniza a cada camada e a rede come o resto". **Isso é falso**, e três
+medições derrubam:
+
+1. **Contadores do Nitro zerados.** O `r5.large` tem "Up to 10 Gbps" por
+   *burst*, com crédito: saturar de forma contínua derruba para ~0,74 Gbps de
+   baseline. Mas isso não é estimativa — o driver ENA mantém contadores, e
+   depois de uma bateria inteira de inferência em TP:
+
+   ```
+   node1:  bw_in_allowance_exceeded: 0    bw_out_allowance_exceeded: 0
+           pps_allowance_exceeded: 0
+   ```
+
+   Nenhum estouro. O crédito de rede nunca chegou perto de acabar.
+
+2. **O volume é pequeno.** O `Qwen3-30B-A3B` tem hidden de 2.048 e 48 camadas.
+   Em `q80`, a fatia que cada nó troca por camada é de ~0,5 KB, o que dá
+   ~79 KB por token por nó. A 4,93 tok/s são **~3 Mbit/s** — contra os
+   ~3.600 Mbit/s pod-a-pod medidos neste cluster. Três ordens de grandeza de
+   folga.
+
+3. **A latência também não fecha a conta.** RTT entre nós medido em
+   **0,198 ms** (20 pacotes, mdev 0,016). Com 48 camadas, o piso de
+   sincronismo é ~9,6 ms por token, contra ~200 ms de custo total do token:
+   ~5%.
+
+Então por que 4 nós computando em paralelo entregam 1,44× e não 4×? O que
+sobra, e que **não foi isolado**, é a eficiência do fatiamento: dividir cada
+matmul por 4 dá a cada nó um GEMM mais estreito, com pior aproveitamento de
+vetorização e de cache, e são 48 barreiras de sincronismo por token em que
+todos esperam o nó mais lento. A medição exclui a rede; não aponta o culpado.
+
+> **Consequência para o plano de testes:** o teste de **concorrência** (1, 2 e
+> 4 requisições simultâneas) deixou de ser um item de rotina e passou a ser o
+> mais interessante que falta. Em PP cada rank fica em ~0,4 núcleo porque o
+> token atravessa os nós em sequência — há CPU ociosa suficiente para atender
+> várias requisições ao mesmo tempo, que é justamente o que um pipeline faz
+> bem. É plausível que PP **vire o jogo em concorrência**, e isso inverteria a
+> recomendação para sala de aula, onde 30 alunos perguntam juntos.
+
+O [`rede.sh`](../rede.sh) reproduz as medições 1 e 3 sem precisar de chave SSH
+(pod com `hostNetwork`, senão o `ethtool` veria a veth do CNI e não a ENA).
 
 ## Sobre o prefill do `dllama`: o que continua valendo
 

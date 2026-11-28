@@ -349,8 +349,18 @@ só, e é ele que decide a comparação.
 
 Em pipeline o token atravessa os ranks em sequência — enquanto um trabalha, os
 outros esperam, e 4 máquinas entregam pouco mais que uma. Em tensor parallelism
-os 4 nós computam a mesma camada ao mesmo tempo. O ganho para em 35% e não em
-4× porque TP sincroniza a cada camada e a rede do cluster come o resto.
+os 4 nós computam a mesma camada ao mesmo tempo.
+
+**Mas o ganho para em 44% e não em 4×, e não é por causa da rede.** Medido:
+contadores `bw_out_allowance_exceeded` do Nitro em **zero** depois de uma
+bateria inteira em TP (o burst de crédito do `r5.large` nunca chegou a ser
+cobrado), volume de sincronismo de **~3 Mbit/s** contra ~3.600 Mbit/s pod-a-pod
+disponíveis, e RTT entre nós de **0,198 ms**, o que dá ~9,6 ms de piso de
+sincronismo nas 48 camadas contra ~200 ms por token. O que sobra, e que **não
+foi isolado**, é a eficiência de fatiar cada matmul em 4 (GEMM estreito, pior
+vetorização e cache) mais 48 barreiras por token esperando o nó mais lento.
+Detalhe e reprodução em [`faseB/README.md`](faseB/README.md) e
+[`rede.sh`](rede.sh).
 
 E TP ganhou com **menos hardware**: em PP o coordenador fica fora dos ranks
 (5 máquinas), em TP o root é um dos 4.
@@ -594,6 +604,39 @@ Com os **~8,7 GB/s** agregados medidos por nó no `r5.large`:
 **MoE transforma ~0,8 tok/s em ~5–6 tok/s no mesmo hardware.** Os densos entram
 como controle — para mostrar o custo de não ser MoE — não como candidatos.
 
+## Densos vão ser testados, e é a medição do MoE que diz por quê
+
+Pergunta justa: se 2 vCPU por nó é pouca força bruta e por isso a Fase A/B usou
+um MoE, os densos saem da lista? **Não.** Saem do papel de *modelo grande
+distribuído*, e entram em dois papéis diferentes.
+
+A Fase B deu a régua para prever o custo deles. Em CPU, a velocidade de geração
+é governada pelos parâmetros **ativos** por token, porque o gargalo é ler os
+pesos ativos da memória. Medido: ~3B ativos em 4 nós dão **4,93 a 5,79 tok/s**.
+Escalando por parâmetros ativos (num denso, ativo = total):
+
+| modelo | ativos | previsão em 4x `r5.large` |
+| :--- | ---: | ---: |
+| `Qwen3-30B-A3B` (MoE) | 3B | **4,93–5,79 tok/s** (medido) |
+| `gemma-4-12b` (denso) | 12B | ~1,2–1,4 tok/s |
+| `Devstral-Small-2-24B` (denso) | 24B | ~0,6–0,7 tok/s |
+
+São **previsões a partir de medição**, não da aritmética do plano original — e
+é exatamente por serem checáveis que vale rodar. O `Devstral-Small-2-24B` já
+estava no plano como baseline de 1 nó; agora ele tem um número para refutar ou
+confirmar.
+
+Os dois papéis dos densos:
+
+1. **Prova do argumento MoE.** Hoje "MoE muda tudo em CPU" é um argumento com
+   um lado medido. Rodar um denso de footprint parecido fecha a comparação.
+   `gemma-4-12b` (7,1 GB) é o candidato: cabe em 1 nó *e* distribui em 4, então
+   dá as duas medições com o mesmo modelo.
+2. **A rota `simples` do Model Routing.** Aqui densos pequenos são a escolha
+   certa, e por motivo que não é velocidade: janela de contexto grande sai
+   barata num modelo pequeno, e o `llama-server` tem tool calling nativo. Um
+   denso de 1,7B a 4B num nó é o que serve o assistente do n8n.
+
 ## Cobertura por engine (nem toda engine roda todo modelo)
 
 O `distributed-llama` **só** roda o catálogo próprio, em `q40`: Llama 3.1/3.2/3.3,
@@ -716,7 +759,16 @@ Crie um roteiro reproduzível cobrindo:
 | Baseline de 1 nó | não feito — é o que falta para dimensionar o ganho |
 | Distribuído em 2 nós | não feito (daria a curva de escalonamento 2 → 4) |
 | Caos / resiliência | não feito |
-| Concorrência | não feito — e é o cenário de sala de aula de verdade |
+| Concorrência | não feito — **virou o teste mais importante que falta** |
+| Densos (`gemma-4-12b`) | não feito — ver "Densos vão ser testados" |
+| Rede / crédito de burst | **medido** ([`rede.sh`](rede.sh)): sem estouro |
+
+A concorrência subiu de prioridade por causa da medição de CPU: em PP cada rank
+fica em ~0,4 núcleo, ou seja, há CPU ociosa de sobra para atender requisições
+simultâneas — que é o que um pipeline faz bem. É plausível que **PP vire o jogo
+em concorrência**, e isso inverteria a recomendação para sala de aula, onde 30
+alunos perguntam ao mesmo tempo. Hoje toda a comparação é de **uma requisição
+por vez**.
 
 O harness é o [`medir.sh`](medir.sh), com duas defesas que a primeira rodada
 não tinha: **nonce** contra cache de prefixo e `prompt_tokens` lido do motor.

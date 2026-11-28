@@ -101,8 +101,9 @@ spec:
           readinessProbe:
             httpGet: { path: /v1/models, port: http }
             # A subida manda ~13 GB de pesos para os 3 workers pela rede do
-            # cluster (~285 Mbit/s medidos por cima do weave): da ordem de
-            # minutos. Daí a janela larga.
+            # cluster (~3,6 Gbit/s pod-a-pod depois do ajuste de MTU): da
+            # ordem de minutos. Daí a janela larga.
+            # Medido: ~3,5 min do start ate o /v1/models responder.
             initialDelaySeconds: 60
             periodSeconds: 15
             failureThreshold: 80
