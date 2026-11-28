@@ -1009,7 +1009,8 @@ Então a matriz de decisão tem três linhas, e nenhuma engine ganha todas:
 | cenário | engine | por quê |
 | :--- | :--- | :--- |
 | um usuário, contexto longo (RAG) | **TP** (`distributed-llama`) | 3,9× a geração do PP em 8k |
-| muitos usuários simultâneos (aula) | **PP** (`llama.cpp` RPC) | pior TTFT de 23,8 s contra 58,9 s — **não** por vazão, que é 3,4 contra 3,75 a favor do TP |
+| muitos usuários simultâneos (aula) | **nenhuma das duas: réplicas** (Fase G) | 23,48 tok/s agregados contra 3,4 do PP e 3,75 do TP, com velocidade cheia por aluno |
+| muitos usuários, se o modelo tiver de ser o de 30B | **PP** (`llama.cpp` RPC) | pior TTFT de 23,8 s contra 58,9 s — **não** por vazão, que é 3,4 contra 3,75 a favor do TP |
 | modelo que não cabe em 4 nós (`gpt-oss-120b`) | **PP** | é a única que roda em 5 nós |
 
 A linha da aula merece a ressalva: o que o PP tem e o TP não é **slot**, não
@@ -1182,6 +1183,56 @@ Duas coisas ficam **não explicadas**:
 2. O arranjo do KV (unificado de 16k contra quatro fatias de 4k) não mudou
    nada mensurável — informação útil: dá para usar a janela inteira em cada
    slot sem pagar em vazão.
+
+## Fase G — réplicas, e a resposta para sala de aula muda
+
+Quatro cópias do `Qwen3-1,7B`, uma por nó (`node1`, `node2`, `node3`, `node5`),
+atrás do mesmo Service `motor`. Sem RPC, sem sincronismo: cada nó atende um
+aluno inteiro com os seus 2 vCPU. Vazão = tokens ÷ relógio, a mesma métrica
+da tabela única.
+
+| simultâneas | **vazão agregada** | por requisição | pior TTFT |
+| ---: | ---: | ---: | ---: |
+| 1 | 6,68 tok/s | 8,07 | 1,5 s |
+| 2 | 12,54 | 8,05 | 1,7 s |
+| **4** | **23,48** | 7,6 a 9,8 | **1,9 s** |
+| 8 | 19,89 | 2,6 a 9,8 | 4,9 s |
+
+**A previsão registrada antes de medir acertou as três colunas:** "agregado
+~22 a 25 tok/s, ~7,5 tok/s por requisição, pior TTFT ~2 s". Saiu 23,48 / 7,6 a
+9,8 / 1,9 s.
+
+Até quatro simultâneas o escalonamento é **quase linear** (6,68 → 12,54 →
+23,48), porque cada requisição cai num nó diferente e ninguém divide nada. Em
+oito, duas requisições por nó, a vazão **cai** para 19,89 e a velocidade
+individual despenca para 2,6 a 5,1 tok/s — é o mesmo teto de 2 vCPU que a
+Fase F encontrou, agora com o custo extra de trocar de contexto.
+
+### A comparação que decide a aula
+
+Quatro alunos simultâneos, nas quatro configurações medidas:
+
+| configuração | vazão agregada | por aluno | pior TTFT | 300 tokens em |
+| :--- | ---: | ---: | ---: | ---: |
+| **4 réplicas `Qwen3-1,7B`** | **23,48 tok/s** | **7,6–9,8** | **1,9 s** | **41 s** |
+| 1 nó `Qwen3-1,7B`, 4 slots | 9,03 | 3,26 | 6,4 s | 1 min 38 s |
+| `Qwen3-30B-A3B` TP, 4 nós | 3,75 | 5,52 | 58,9 s | 1 min 53 s (o último) |
+| `Qwen3-30B-A3B` PP, 4 nós | 3,41 | 1,32 | 25,2 s | 4 min 14 s |
+
+**Réplicas entregam 6,9× a vazão do melhor 30B distribuído, e cada aluno roda
+à velocidade cheia.** Com quatro alunos simultâneos a espera é a MESMA de um
+aluno sozinho — 41 s para 300 tokens, os mesmos +24 s sobre um comercial de
+raciocínio da tabela de relógio.
+
+Então a recomendação para aula muda, e esta é a terceira versão dela nesta
+noite: não é PP distribuído, é **réplicas do modelo pequeno**. O preço não é
+velocidade, é **qualidade** — `Qwen3-1,7B` não é `Qwen3-30B-A3B`, e essa é a
+medida que falta no plano.
+
+Nota lateral, não isolada: a requisição única nos nós `1`/`2`/`3` deu 8,07
+tok/s contra 7,49–7,62 medidos no `node5` na Fase F. O `node5` também hospeda
+n8n, LangGraph e Prometheus. Diferença de ~6%, compatível com vizinhança
+barulhenta, mas medida de passagem e não controlada.
 
 # Tabela comparativa: quantos segundos de espera, de verdade
 
