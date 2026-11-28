@@ -1,0 +1,127 @@
+# FASE G -- o outro sentido de "varios nos": REPLICAS, nao um modelo repartido.
+#
+# A pergunta original era "a rota simples com modelo menor em 1 no, e comparar
+# com varios nos?". As Fases C e E responderam um dos sentidos: repartir UM
+# modelo por varios nos e neutro ou negativo (+5% no Qwen3-8B, -29% no gemma).
+#
+# Falta o outro sentido, que e o que uma aula precisa: QUATRO COPIAS do modelo
+# pequeno, uma por no, atras do mesmo Service. Aqui nao ha sincronismo, nao ha
+# RPC, nao ha tensor repartido -- cada no responde a um aluno inteiro, com os
+# seus proprios 2 vCPU e a sua propria banda de memoria.
+#
+# Por que isso tem chance de ser a melhor configuracao do projeto para aula:
+# a Fase F mostrou que, num no, 4 slots entregam 9,03 tok/s agregados e
+# derrubam a velocidade individual de 7,5 para 3,3 -- os 2 vCPU sao o teto.
+# Com 4 nos, o teto e quatro vezes maior e ninguem divide nada.
+#
+# PREVISAO REGISTRADA ANTES DE MEDIR, com 4 simultaneas:
+#   vazao agregada ~22 a 25 tok/s (4 x os 6,26 de um no com uma requisicao)
+#   por requisicao  ~7,5 tok/s, isto e, velocidade CHEIA para cada aluno
+#   pior TTFT       ~2 s
+# Se der isso, a recomendacao para aula deixa de ser "PP distribuido" e passa
+# a ser "replicas do modelo pequeno", com vazao 6x a do melhor 30B distribuido.
+# O preco e qualidade: 1,7B nao e 30B-A3B.
+#
+# O Service "motor" ja seleciona app=motor, e este Deployment usa esse label,
+# entao o kube-proxy distribui as requisicoes entre as 4 replicas sem nenhuma
+# configuracao nova. O antiAffinity garante UMA replica por no -- sem ele, duas
+# replicas no mesmo no dividiriam os 2 vCPU e a medicao perderia o sentido.
+#
+# O modelo (1,03 GiB) nao vive no node5 aqui: cada no baixa para o SEU /models,
+# que e o volume de rascunho de 10 GB montado pelo ansible_genai_storage.yml.
+# initContainer idempotente -- se o arquivo esta completo, nao baixa de novo.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: motor-fase-g
+  namespace: llm
+  labels: { app: motor, fase: g }
+spec:
+  replicas: 4
+  selector:
+    matchLabels: { app: motor, fase: g }
+  template:
+    metadata:
+      labels: { app: motor, fase: g }
+    spec:
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels: { fase: g }
+              topologyKey: kubernetes.io/hostname
+      initContainers:
+        - name: baixar-modelo
+          image: curlimages/curl:8.11.1
+          securityContext: { runAsUser: 1000, runAsGroup: 1000 }
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              D=/models/gguf
+              A="$D/Qwen3-1.7B-Q4_K_M.gguf"
+              ESPERADO=1107409472
+              mkdir -p "$D"
+              ATUAL=$(stat -c %s "$A" 2>/dev/null || echo 0)
+              if [ "$ATUAL" = "$ESPERADO" ]; then
+                echo "ja baixado neste no: $ATUAL bytes"; exit 0
+              fi
+              echo "baixando no no local (atual: $ATUAL de $ESPERADO)..."
+              curl -fsSL -C - -o "$A" \
+                https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf
+              FINAL=$(stat -c %s "$A")
+              test "$FINAL" = "$ESPERADO" || { echo "tamanho errado: $FINAL"; exit 1; }
+              echo "ok: $FINAL bytes"
+          volumeMounts:
+            - { name: models, mountPath: /models }
+        - name: baixar-binarios
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - >
+              cd /opt/llama &&
+              curl -sL https://github.com/ggml-org/llama.cpp/releases/download/b12818/llama-b12818-bin-ubuntu-x64.tar.gz
+              | tar xz --strip-components=1 &&
+              test -x llama-server && test -f libggml-rpc.so
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+      containers:
+        - name: llama-server
+          image: ghcr.io/ggml-org/llama.cpp:server@sha256:535b0b2eb8e184668698ebe8204f86ed5e57825965fc5b81b9992c556822e6b9
+          command: ["/opt/llama/llama-server"]
+          args:
+            - "--host"
+            - "0.0.0.0"
+            - "--port"
+            - "8080"
+            - "-m"
+            - "/models/gguf/Qwen3-1.7B-Q4_K_M.gguf"
+            - "--alias"
+            - "qwen3-1.7b"
+            # Slots no default (4, KV unificado), igual a Fase F, para a
+            # comparacao ser de TOPOLOGIA e nao de configuracao de slot.
+            - "-c"
+            - "16384"
+            - "-t"
+            - "2"
+          env:
+            - { name: LD_LIBRARY_PATH, value: /opt/llama }
+          ports:
+            - { name: http, containerPort: 8080 }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 60
+          resources:
+            requests: { cpu: 1000m, memory: 2Gi }
+            limits:   { memory: 6Gi }
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+            - { name: models, mountPath: /models }
+      volumes:
+        - name: bin
+          emptyDir: {}
+        - name: models
+          hostPath: { path: /models, type: Directory }
