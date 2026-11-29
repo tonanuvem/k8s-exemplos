@@ -106,8 +106,14 @@ spec:
             # sidecar alcanca 127.0.0.1:5679 -- e manter o default (loopback)
             # impede que o broker fique exposto no IP do pod. O broker executa
             # codigo arbitrario, e o security group deste lab e aberto.
-            - { name: N8N_RUNNERS_ENABLED, value: "true" }
+            # N8N_RUNNERS_ENABLED nao entra: o proprio n8n avisa no start que
+            # "it is no longer needed" -- runners sao sempre ligados em 2.x.
             - { name: N8N_RUNNERS_MODE,    value: "external" }
+            # Fixado porque o n8n avisa que o default vai cair de 300 para 60 s
+            # numa versao futura. As tarefas daqui sao pequenas (montar dict,
+            # carimbar horario), mas um default que muda sozinho e exatamente o
+            # tipo de coisa que quebra uma medicao meses depois.
+            - { name: N8N_RUNNERS_TASK_TIMEOUT, value: "300" }
             # Protege um socket de loopback dentro de um unico pod. Nao e
             # credencial de nada, pelo mesmo motivo que o admin/admin acima.
             - { name: N8N_RUNNERS_AUTH_TOKEN, value: "lab-runner-token-nao-e-segredo" }

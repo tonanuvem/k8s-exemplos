@@ -1,4 +1,5 @@
 {
+  "id": "rotaTriagemEntra",
   "name": "triagem-assincrona",
   "nodes": [
     {
@@ -31,11 +32,13 @@
       "position": [
         220,
         0
-      ]
+      ],
+      "alwaysOutputData": true
     },
     {
       "parameters": {
-        "jsCode": "// Enfileira e devolve a POSICAO -- a Fase L previu que quem espera sem saber\n// que esta numa fila conclui que o sistema travou, entao a posicao nao e\n// enfeite, e requisito.\n// A contagem vem dos itens do no anterior: cada arquivo .json pendente e um\n// item. Pendente = tem .json e nao tem .feito (o consumidor marca).\nconst arquivos = $input.all().map(i => i.binary?.data?.fileName ?? \"\");\nconst feitos = new Set(arquivos.filter(n => n.endsWith(\".feito\")).map(n => n.replace(\".feito\", \"\")));\nconst pendentes = arquivos.filter(n => n.endsWith(\".json\") && !feitos.has(n.replace(\".json\", \"\")));\nconst b = $('Entrada').first().json.body ?? {};\nconst id = `tri-${Date.now()}`;\nreturn [{ json: {\n  id,\n  rota: \"assincrona\",\n  texto: b.texto ?? \"\",\n  pergunta: b.pergunta ?? \"Avalie o texto abaixo e classifique em JSON.\",\n  enfileirado_em: new Date().toISOString(),\n  posicao_na_fila: pendentes.length + 1,\n  _arquivo: `/models/n8n/fila/${id}.json`\n}}];"
+        "language": "python",
+        "pythonCode": "# Enfileira e devolve a POSICAO. A posicao nao e enfeite: a Fase L previu que\n# quem espera sem saber que esta numa fila conclui que o sistema travou.\n#\n# Pendente = tem .json e nao tem .feito. O consumidor nao apaga a tarefa, so\n# marca -- e por isso que tarefa interrompida volta a ser pega sozinha.\nimport time, datetime\n\ndef nome(item):\n    \"\"\"O nome do arquivo vem dos metadados do binario; defensivo de proposito,\n    porque a forma muda entre versoes do n8n.\"\"\"\n    b = getattr(item, \"binary\", None) or {}\n    try:\n        d = b[\"data\"]\n    except Exception:\n        return \"\"\n    for chave in (\"fileName\", \"fileNameCompleto\", \"name\"):\n        try:\n            v = d[chave]\n            if v:\n                return str(v)\n        except Exception:\n            pass\n    return \"\"\n\narquivos = [nome(i) for i in _input.all()]\nfeitos = set(n[:-6] for n in arquivos if n.endswith(\".feito\"))\npendentes = [n for n in arquivos if n.endswith(\".json\") and n[:-5] not in feitos]\n\ncorpo = _('Entrada').first().json.get(\"body\") or {}\nagora = time.time()\nident = \"tri-%d\" % int(agora * 1000)\n\nreturn [{\"json\": {\n    \"id\": ident,\n    \"rota\": \"assincrona\",\n    \"texto\": corpo.get(\"texto\", \"\"),\n    \"pergunta\": corpo.get(\"pergunta\", \"Avalie o texto abaixo e classifique em JSON.\"),\n    \"enfileirado_em\": datetime.datetime.fromtimestamp(agora).astimezone().isoformat(),\n    \"posicao_na_fila\": len(pendentes) + 1,\n    \"_arquivo\": \"/models/n8n/fila/%s.json\" % ident,\n}}]"
       },
       "id": "enfileirar",
       "name": "Enfileirar",
@@ -159,6 +162,6 @@
   "active": false,
   "tags": [],
   "meta": {
-    "nota": "ROTA ASSINCRONA, entrada. POST /webhook/triagem {texto} -> 202 com id e posicao na fila. NAO chama motor nenhum: so grava a tarefa. Quem processa e o fluxo triagem-consumidor."
+    "nota": "ROTA ASSINCRONA, entrada. POST /webhook/triagem {texto} -> 202 com id e posicao. Nao chama motor nenhum. Um unico no Code, em Python, porque calcular a posicao exige comparar duas listas de arquivos. O campo 'id' e fixo de proposito: sem ele, cada import:workflow cria um fluxo novo em vez de atualizar o que ja existe. O no de leitura da fila tem alwaysOutputData: um glob sem correspondencia devolveria zero itens e o n8n interromperia o ramo -- que e o estado normal da fila vazia."
   }
 }

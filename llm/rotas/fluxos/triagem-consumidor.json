@@ -1,4 +1,5 @@
 {
+  "id": "rotaTriagemCons1",
   "name": "triagem-consumidor",
   "nodes": [
     {
@@ -34,11 +35,13 @@
       "position": [
         220,
         0
-      ]
+      ],
+      "alwaysOutputData": true
     },
     {
       "parameters": {
-        "jsCode": "// FIFO, pulando o que ja tem resultado.\n//\n// NAO apaga a tarefa depois de processar, e isso e de proposito: a tarefa fica\n// como trilha de auditoria, e \"pendente\" passa a ser \"tem .json e nao tem\n// .feito\". Isso da de graca a propriedade que a Fase N vai medir -- se o motor\n// morrer no meio, a tarefa continua pendente e volta a ser pega, enquanto na\n// rota sincrona a requisicao morre na cara de quem esperava.\n//\n// O marcador .feito e um arquivo vazio, de proposito: listar a fila le o\n// conteudo dos arquivos, e marcador grande custaria leitura a cada minuto.\nconst itens = $input.all();\nconst nome = i => i.binary?.data?.fileName ?? \"\";\nconst feitos = new Set(itens.map(nome).filter(n => n.endsWith(\".feito\")).map(n => n.replace(\".feito\", \"\")));\nconst pendentes = itens\n  .filter(i => nome(i).endsWith(\".json\") && !feitos.has(nome(i).replace(\".json\", \"\")))\n  .sort((a, b) => nome(a).localeCompare(nome(b)));\nif (pendentes.length === 0) return [];\nconst t = pendentes[0].json;\nreturn [{ json: {\n  id: t.id, pergunta: t.pergunta, texto: t.texto,\n  enfileirado_em: t.enfileirado_em,\n  t0: Date.now(),\n  pendentes_na_fila: pendentes.length\n}}];"
+        "language": "python",
+        "pythonCode": "# FIFO, pulando o que ja tem marcador .feito.\n#\n# O consumidor NAO apaga a tarefa depois de processar, de proposito: ela fica\n# como trilha de auditoria, e \"pendente\" passa a ser \"tem .json e nao tem\n# .feito\". Isso da de graca a propriedade que a Fase N vai medir -- se o motor\n# morrer no meio, a tarefa continua pendente e volta a ser pega, enquanto na\n# rota sincrona a requisicao morre na cara de quem esperava.\nimport time\n\ndef nome(item):\n    b = getattr(item, \"binary\", None) or {}\n    try:\n        d = b[\"data\"]\n    except Exception:\n        return \"\"\n    for chave in (\"fileName\", \"name\"):\n        try:\n            v = d[chave]\n            if v:\n                return str(v)\n        except Exception:\n            pass\n    return \"\"\n\nitens = _input.all()\narquivos = [(nome(i), i) for i in itens]\nfeitos = set(n[:-6] for n, _ in arquivos if n.endswith(\".feito\"))\npendentes = sorted(\n    [(n, i) for n, i in arquivos if n.endswith(\".json\") and n[:-5] not in feitos],\n    key=lambda par: par[0],\n)\n\nif not pendentes:\n    return []\n\ntarefa = pendentes[0][1].json\nreturn [{\"json\": {\n    \"id\": tarefa[\"id\"],\n    \"pergunta\": tarefa[\"pergunta\"],\n    \"texto\": tarefa[\"texto\"],\n    \"enfileirado_em\": tarefa[\"enfileirado_em\"],\n    \"t0_ms\": int(time.time() * 1000),\n    \"pendentes_na_fila\": len(pendentes),\n}}]"
       },
       "id": "escolher-a-mais-antiga",
       "name": "Escolher a mais antiga",
@@ -76,7 +79,8 @@
     },
     {
       "parameters": {
-        "jsCode": "// lead_time_s (indicador V8) = da hora em que entrou na fila ate o resultado.\n// E o que o usuario da rota assincrona de fato espera, e nao aparece em\n// nenhuma metrica do motor.\nconst t = $('Escolher a mais antiga').first().json;\nconst r = $json;\nconst agora = Date.now();\nreturn [{ json: {\n  fase: \"producao\", pergunta_id: t.id, rota: \"assincrona\",\n  motor: \"esperto\", modelo: \"Qwen3-30B-A3B\",\n  topologia: \"TP (distributed-llama), 4 nos\",\n  resposta: r.resposta ?? \"\", raciocinio: r.raciocinio ?? \"\",\n  prompt_tokens: r.prompt_tokens ?? null,\n  ttft_s: r.ttft_s ?? null, tps: r.tps ?? null,\n  tokens: r.tokens ?? null, tokens_raciocinio: r.tokens_raciocinio ?? 0,\n  relogio_s: Number(((agora - t.t0) / 1000).toFixed(3)),\n  lead_time_s: Number(((agora - Date.parse(t.enfileirado_em)) / 1000).toFixed(3)),\n  enfileirado_em: t.enfileirado_em,\n  iniciado_em: new Date(t.t0).toISOString(),\n  erro: r.resposta ? null : \"sem resposta do motor\",\n  _arquivo: `/models/n8n/resultados/assincrona/${t.id}.json`,\n  _marcador: `/models/n8n/fila/${t.id}.feito`\n}}];"
+        "language": "python",
+        "pythonCode": "# lead_time_s (indicador V8) = da hora em que entrou na fila ate o resultado.\n# E o que o usuario da rota assincrona de fato espera, e nao aparece em\n# nenhuma metrica do motor.\nimport time, datetime\n\nt = _('Escolher a mais antiga').first().json\nr = _json\nagora_ms = int(time.time() * 1000)\n\ndef no_fila(iso):\n    try:\n        return datetime.datetime.fromisoformat(iso).timestamp() * 1000\n    except Exception:\n        return agora_ms\n\nreturn [{\"json\": {\n    \"fase\": \"producao\",\n    \"pergunta_id\": t[\"id\"],\n    \"rota\": \"assincrona\",\n    \"motor\": \"esperto\",\n    \"modelo\": \"Qwen3-30B-A3B\",\n    \"topologia\": \"TP (distributed-llama), 4 nos\",\n    \"resposta\": r.get(\"resposta\", \"\"),\n    \"raciocinio\": r.get(\"raciocinio\", \"\"),\n    \"prompt_tokens\": r.get(\"prompt_tokens\"),\n    \"ttft_s\": r.get(\"ttft_s\"),\n    \"tps\": r.get(\"tps\"),\n    \"tokens\": r.get(\"tokens\"),\n    \"tokens_raciocinio\": r.get(\"tokens_raciocinio\", 0),\n    \"relogio_s\": round((agora_ms - t[\"t0_ms\"]) / 1000.0, 3),\n    \"lead_time_s\": round((agora_ms - no_fila(t[\"enfileirado_em\"])) / 1000.0, 3),\n    \"enfileirado_em\": t[\"enfileirado_em\"],\n    \"erro\": None if r.get(\"resposta\") else \"sem resposta do motor\",\n    \"_arquivo\": \"/models/n8n/resultados/assincrona/%s.json\" % t[\"id\"],\n    \"_marcador\": \"/models/n8n/fila/%s.feito\" % t[\"id\"],\n}}]"
       },
       "id": "montar-resultado",
       "name": "Montar resultado",
@@ -222,6 +226,6 @@
   "active": false,
   "tags": [],
   "meta": {
-    "nota": "ROTA ASSINCRONA, consumidor. Uma tarefa por minuto, FIFO, pulando o que ja tem resultado. Nao apaga a tarefa: 'pendente' = tem .json e nao tem .feito, o que faz a tarefa interrompida voltar a ser pega sozinha. Grava um arquivo por resposta no esquema de llm/n8n/README.md: pergunta_id, rota, motor, modelo, resposta, prompt_tokens, ttft_s, tps, tokens, tokens_raciocinio, relogio_s, enfileirado_em, erro."
+    "nota": "ROTA ASSINCRONA, consumidor. Uma tarefa por minuto, FIFO, pulando o que ja tem .feito. Dois nos Code, em Python: escolher a mais antiga (compara duas listas de arquivos) e montar o resultado (calcula o lead time, que nenhuma metrica do motor da). Timeout de 600 s. O campo 'id' e fixo de proposito: sem ele, cada import:workflow cria um fluxo novo em vez de atualizar o que ja existe. O no de leitura da fila tem alwaysOutputData: um glob sem correspondencia devolveria zero itens e o n8n interromperia o ramo -- que e o estado normal da fila vazia."
   }
 }
