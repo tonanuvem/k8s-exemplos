@@ -193,6 +193,83 @@ Fluxo escrito à mão em JSON não é verificável — não há como saber se im
 sem importar. Então o que entra no repositório é o export do que de fato
 rodou, e a especificação de nós acima é o que permite reconstruí-lo.
 
+## O que o n8n 2.x exige, e que custou uma sessão inteira descobrir
+
+Tudo abaixo foi verificado **dentro do container**, lendo o código e os
+arquivos de configuração da própria imagem — não por tentativa e erro no
+escuro, e não copiado de blog. Está aqui porque nada disso aparece nos
+exemplos de `docker-compose` que circulam.
+
+### 1. Code em Python exige um sidecar
+
+Na imagem `n8nio/n8n:2.50.3` **não há Pyodide e não há `python` no PATH**. O
+único runner instalado é o `js-task-runner`, e tanto `language: python` quanto
+`pythonNative` passam pelo `PythonTaskRunnerSandbox`, que encaminha o script
+para um runner **externo** — o nó `Code` carrega até um arquivo de erro
+chamado `python-runner-unavailable.error.js`. O sidecar
+`n8nio/runners:<mesma versão>` resolve, e o log confirma com
+`Registered runner "Python Task Runner"`.
+
+### 2. O launcher DESCARTA a lista de imports vinda do ambiente
+
+`/etc/n8n-task-runners.json` traz um `env-overrides` que zera
+`N8N_RUNNERS_STDLIB_ALLOW`. Definir a variável no container **não tem efeito**:
+o sintoma é `Security violations detected` num simples `import time`. A lista
+tem de entrar por um ConfigMap que substitui esse arquivo.
+
+### 3. `N8N_RESTRICT_FILE_ACCESS_TO` **não é vazio por padrão**
+
+Esta é a que mais engana. No `SecurityConfig` do 2.x:
+
+```js
+this.restrictFileAccessTo = '~/.n8n-files'
+this.blockFilePatterns   = '(?:^|/)\.git(?:/|$)'
+```
+
+Ou seja, os nós de arquivo só enxergam `~/.n8n-files` e **todo o resto dá
+`Access to the file is not allowed.`** Trocar a fila de pasta não resolve;
+é preciso **nomear** a árvore permitida. Deixar a variável vazia liberaria o
+sistema de arquivos inteiro aos fluxos, então aqui vai só `/models/rotas` — e
+`/models/n8n`, onde moram o SQLite e as credenciais do próprio n8n, fica de
+fora de propósito.
+
+### 4. Nó de leitura com glob vazio **interrompe o ramo**
+
+Um `readWriteFile` em modo read cujo glob não casa com nada devolve zero itens,
+e o n8n para o ramo ali — nenhum nó seguinte executa, o webhook responde 200
+com corpo vazio e não há erro em lugar nenhum. Fila vazia é o estado da
+**primeira** requisição, então sem `alwaysOutputData: true` o fluxo nunca
+funcionaria na estreia.
+
+### 5. Publicar não é `update:workflow`
+
+O CLI do 2.x tem `publish:workflow` e `unpublish:workflow`; `update:workflow`
+está **deprecado** e sai com código 1 mesmo quando funciona. Não existe
+`delete:workflow`: para apagar é preciso **arquivar e depois** `DELETE` pela
+API REST. E um fluxo arquivado **não pode ser publicado** — a mensagem é
+`Cannot activate an archived workflow`, e `import:workflow` atualiza o fluxo
+arquivado sem desarquivá-lo.
+
+### 6. O webhook registra de forma assíncrona
+
+Depois de publicar, o n8n diz `A running n8n applies this change shortly`.
+Disparar no mesmo segundo dá 404 de webhook não registrado. Esperar o campo
+`active` virar `true` **não basta**: o registro vem depois dele.
+
+### 7. `import:workflow` cria em vez de atualizar
+
+Sem um campo `id` no JSON, cada importação **cria um fluxo novo**. Três
+importações deixaram dez fluxos no banco. Os JSON deste projeto têm `id` fixo
+por isso.
+
+### 8. O sandbox do Python proíbe introspecção
+
+`globals()` não está definido, então não dá para descobrir o ambiente de
+dentro. E **`_input` não existe** neste runner — o nome correto da variável de
+entrada ainda está em aberto, e é o que falta para os três nós Code deste
+projeto rodarem. Descobrir exige uma sonda que teste nome por nome com
+`try/except NameError`, porque não há como listar.
+
 ## Duas armadilhas já conhecidas desta camada
 
 - **O estado do n8n é SQLite em `hostPath` do node5.** `strategy: Recreate` e
