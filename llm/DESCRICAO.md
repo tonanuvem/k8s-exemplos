@@ -1234,6 +1234,92 @@ tok/s contra 7,49–7,62 medidos no `node5` na Fase F. O `node5` também hospeda
 n8n, LangGraph e Prometheus. Diferença de ~6%, compatível com vizinhança
 barulhenta, mas medida de passagem e não controlada.
 
+## Fase H — `gpt-oss-120b`: 120B rodando em seis máquinas de 2 vCPU
+
+**Roda.** 59,03 GiB de pesos, 6 ranks de `ggml-rpc-server`, coordenador no
+`node6`. Download em **7 min 53 s** (~128 MB/s do HuggingFace para EBS).
+
+| | previsto | **medido** |
+| :--- | ---: | ---: |
+| geração, prompt curto | 1,8 a 2,0 tok/s | **1,94 tok/s** |
+| geração, 1.818 tokens | — | 1,61 tok/s |
+| prefill, 1.818 tokens | 250 a 350 ms/tok | 378 ms/tok |
+| prefill, prompt curto | 250 a 350 ms/tok | **576 a 959 ms/tok** |
+| TTFT, prompt curto (98 tok) | 15 a 20 s | **56 a 94 s** |
+
+Execuções com o motor já carregado:
+
+```
+curto (98 tok)   tps 1.95 / 1.92 / 1.94    ttft 56.47 / 93.95 / 59.25 s
+longo (1.818)    tps 1.61                   ttft 688.04 s
+```
+
+**A régua de parâmetros ativos acertou a geração pela quarta vez**, agora num
+salto de 3B para 5,1B ativos e com dois ranks extras de pipeline: previu 1,8 a
+2,0 e saiu 1,94. Ela já acertou o gemma (1,25 previsto, 1,26 medido), errou 9%
+no `Qwen3-4B` e 15% no `1,7B`, sempre para baixo, e agora acerta no topo da
+escala.
+
+**Mas eu errei o TTFT por um fator de 3 a 5**, e as duas razões são
+instrutivas:
+
+1. Eu previ 250–350 ms/token de prefill a partir dos números do 30B em prompt
+   longo, esquecendo que o prefill por token é **pior** em prompt curto em
+   todas as fases (no 30B em PP: 162 ms/tok a 46 tokens contra 100 a 2.035).
+   No gpt-oss a diferença é maior ainda: 576–959 contra 378.
+2. **O tokenizador do gpt-oss produz 98 tokens** para o mesmo texto que rende
+   45–52 nos modelos Qwen. Metade do "erro" de TTFT é prompt duas vezes maior
+   em tokens, não prefill mais lento.
+
+### A variância do prefill não está explicada
+
+Em todas as fases anteriores o prefill repetia dentro de poucos por cento.
+Aqui saiu **576, 611 e 959 ms/token** na mesma configuração — 66% de variação
+— enquanto a geração ficou cravada em 1,92–1,95. Duas suspeitas, nenhuma
+isolada:
+
+- o `node6` hospeda o coordenador **e** o `rank6`, dividindo 2 vCPU; o
+  prefill é a fase que mais carrega o coordenador (tokenizar, montar o lote).
+- jitter de sincronismo entre seis ranks, que é o dobro do que as outras fases
+  tinham.
+
+Isolar exigiria um sétimo nó para separar coordenador de rank — fora do teto
+de 9 instâncias da conta.
+
+### Seis ranks não era cautela, era necessidade
+
+| rank | nó | RAM |
+| :--- | :--- | ---: |
+| `rank1` | `node1` | **11.777 Mi** |
+| `rank2` | `node2` | 10.119 Mi |
+| `rank3` | `node3` | 10.119 Mi |
+| `rank4` | `node4` | 10.124 Mi |
+| `rank5` | `node5` | 10.119 Mi |
+| `rank6` | `node6` | 8.940 Mi |
+
+Total ~61,9 GiB. O `llama.cpp` distribui pela memória livre reportada e deu
+**1,7 GiB mais ao `rank1`** que aos do meio. Com cinco ranks a média seria
+12,4 GiB contra o limite de 12 GiB do manifesto — e, com esse desequilíbrio,
+o rank mais carregado estouraria. O OOM que a decisão de usar seis ranks
+queria evitar era real, não hipotético.
+
+Os ranks ficaram em ~300 m de CPU de 2 núcleos disponíveis. É a mesma
+ociosidade da Fase A: em pipeline o token espera o rank mais lento e o resto
+fica parado. **Com 120B de pesos e 12 vCPU somados, o gargalo continua sendo
+banda de memória, não cálculo.**
+
+### O que esta fase decide
+
+O maior modelo do plano **roda em uma engine só**. O `distributed-llama` exige
+2^n nós; 59,03 GiB precisam de 5 no mínimo e o próximo 2^n é 8, que estoura o
+teto de 9 instâncias da conta. No topo da escala a escolha de engine deixa de
+ser preferência e passa a ser **requisito** — e esse é um resultado de
+arquitetura, não de velocidade.
+
+Ressalva registrada: esta fase **não é comparável token a token** com as Fases
+A a G, porque o `node6` carrega coordenador e rank. Ela responde "roda?" e "a
+que custo?".
+
 # Tabela comparativa: quantos segundos de espera, de verdade
 
 Tudo o que foi medido, convertido na única unidade que decide uso em sala:
@@ -1279,6 +1365,7 @@ para modelos de ponta em uso interativo.
 | `Qwen3-30B-A3B` PP, 4 nós | 7,5 s | 4,01 tok/s | 1 min 22 s | +1 min 5 s (4,8×) | +1 min 15 s |
 | `Qwen3-8B`, 1 nó | 8,4 s | 1,90 tok/s | 2 min 46 s | +2 min 29 s (9,7×) | +2 min 39 s |
 | `gemma-4-12B`, 1 nó | 15,6 s | 1,26 tok/s | 4 min 14 s | +3 min 57 s (14,8×) | +4 min 7 s |
+| `gpt-oss-120b`, 6 nós | 56,5 s | 1,94 tok/s | 3 min 31 s | +3 min 14 s (12,4×) | +3 min 24 s |
 
 **O número que importa: 24 segundos.** É o quanto o `Qwen3-1,7B` em um nó de
 2 vCPU fica atrás de um modelo comercial de raciocínio que as pessoas usam
@@ -1300,6 +1387,7 @@ de arranque.
 | `Qwen3-30B-A3B` PP, 4 nós | 3 min 24 s | 2,03 tok/s | 5 min 52 s | +5 min 34 s (20,1×) |
 | `Qwen3-8B`, 1 nó | 5 min 28 s | 1,32 tok/s | 9 min 15 s | +8 min 57 s (31,7×) |
 | `gemma-4-12B`, 1 nó | 9 min 11 s | 1,08 tok/s | 13 min 49 s | +13 min 32 s (47,3×) |
+| `gpt-oss-120b`, 6 nós | 11 min 28 s | 1,61 tok/s | 14 min 34 s | +14 min 16 s (48,6×) |
 
 Aqui a conta vira. **O prefill domina**, e prefill em CPU é aritmética bruta
 sobre o prompt inteiro: 2.000 tokens custam de 1 a 9 minutos *antes* da

@@ -51,9 +51,53 @@ dois saltos a mais por token. Descontando 15 a 25%:
 Se a geração vier muito abaixo de 1,8, a primeira suspeita é **troca de
 página**: 59 GiB de arquivo contra EBS gp3, lidos na subida.
 
-## Resultados
+## Resultados: roda
 
-A medir.
+Download em **7 min 53 s** (~128 MB/s). Com o motor carregado:
+
+| | previsto | **medido** |
+| :--- | ---: | ---: |
+| geração, prompt curto | 1,8 a 2,0 tok/s | **1,94 tok/s** |
+| geração, 1.818 tokens | — | 1,61 tok/s |
+| prefill, 1.818 tokens | 250 a 350 ms/tok | 378 ms/tok |
+| prefill, prompt curto | 250 a 350 ms/tok | **576 a 959 ms/tok** |
+| TTFT, prompt curto (98 tok) | 15 a 20 s | **56 a 94 s** |
+
+```
+curto (98 tok)   tps 1.95 / 1.92 / 1.94    ttft 56.47 / 93.95 / 59.25 s
+longo (1.818)    tps 1.61                   ttft 688.04 s
+```
+
+A previsão de **geração** acertou. A de **TTFT** errou por 3 a 5×, por dois
+motivos que valem registro: o prefill por token é pior em prompt curto (vale
+em todas as fases, e aqui mais), e o tokenizador do gpt-oss produz **98
+tokens** para o mesmo texto que rende 45–52 nos Qwen — metade do erro é prompt
+duas vezes maior, não prefill mais lento.
+
+### A variância do prefill não está explicada
+
+576, 611 e 959 ms/token na mesma configuração — 66% de variação — com a
+geração cravada em 1,92–1,95. Suspeitas, nenhuma isolada: o `node6` divide 2
+vCPU entre coordenador e `rank6`, e o prefill é a fase que mais carrega o
+coordenador; e jitter de sincronismo entre seis ranks, o dobro das outras
+fases. Isolar exigiria um sétimo nó, fora do teto de 9 instâncias da conta.
+
+### Seis ranks era necessidade, não cautela
+
+| rank | nó | RAM |
+| :--- | :--- | ---: |
+| `rank1` | `node1` | **11.777 Mi** |
+| `rank2`–`rank5` | `node2`–`node5` | ~10.120 Mi |
+| `rank6` | `node6` | 8.940 Mi |
+
+Total ~61,9 GiB. O `llama.cpp` deu **1,7 GiB mais ao `rank1`**. Com cinco
+ranks a média seria 12,4 GiB contra o limite de 12 GiB — e com esse
+desequilíbrio o rank mais carregado estouraria. O OOM que a decisão queria
+evitar era real.
+
+Os ranks ficaram em ~300 m de CPU de 2 núcleos. Mesma ociosidade da Fase A:
+com 120B de pesos e 12 vCPU somados, o gargalo continua sendo **banda de
+memória**, não cálculo.
 
 ## Rodar
 
