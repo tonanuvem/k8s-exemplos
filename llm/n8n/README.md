@@ -278,6 +278,11 @@ Também não existem **`hasattr`** nem **`getattr`** — o sintoma é um
 `name 'hasattr' is not defined` que vem do seu próprio código, não do n8n.
 Escreva tudo por acesso direto dentro de `try/except`.
 
+E os itens de `_items` são **`dict` simples, não objetos**: `item.json` dá
+`'dict' object has no attribute 'json'`. O acesso é `item["json"]` e
+`item["binary"]` — ao contrário do JavaScript, onde `item.json` funciona. Vale
+para os exemplos da documentação, que são quase todos em JS.
+
 **A consequência de desenho é a que mais importa: não há `_('Nó')`.** O Code em
 Python enxerga **apenas o nó imediatamente anterior**. Nos fluxos deste
 projeto isso mudou duas coisas:
