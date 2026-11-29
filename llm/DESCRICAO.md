@@ -1,3 +1,26 @@
+> **Como ler este documento.** Ele cresceu em ordem **cronológica**: começa
+> como o prompt que originou o projeto e vai acumulando o que cada bateria de
+> medição descobriu — **inclusive as correções, que ficam no lugar onde o erro
+> foi publicado**, não apagadas. É longo de propósito: é o registro do
+> raciocínio, não o resumo dele.
+>
+> - Quer **os números**? [`README.md`](README.md) — tudo medido em duas tabelas.
+> - Quer **o que vem agora**? [`PLANO.md`](PLANO.md) — Fases I a N.
+> - Quer **os limites da conta**? [`AWSACADEMY-RESTRICOES.md`](AWSACADEMY-RESTRICOES.md).
+> - Quer **o raciocínio**? Siga daqui. As seções em ordem de leitura útil:
+>   [engines](#engines-lista-final-curadoria-já-feita-e-verificada) ·
+>   [orçamento de instâncias](#orçamento-de-instâncias-e-fases-de-teste) ·
+>   [modelos](#modelos-open-source-a-testar) ·
+>   [KPIs](#4-indicadores-de-qualidade-e-métricas-kpis) ·
+>   [matriz de decisão](#5-matriz-de-decisão-final) ·
+>   [resultados da bateria](#resultados-da-bateria-de-2811-contexto-concorrência-e-1-nó-contra-4) ·
+>   [quanto mais lento que o mercado](#tabela-comparativa-quantos-segundos-de-espera-de-verdade)
+>
+> **Oito fases medidas (A a H), 103 medições consolidadas.** As quatro regras
+> de método que saíram de erros daqui — previsão registrada antes de medir,
+> nonce por prompt, `prompt_tokens` lido do motor, vazão como tokens ÷ relógio
+> — estão no fim do [`README.md`](README.md).
+
 # Papel
 Atue como um Arquiteto Sênior de MLOps, Infraestrutura de IA e SRE especializado em inferência distribuída de LLMs em clusters baseados exclusivamente em CPU (Kubernetes / AWS EC2).
 
@@ -794,25 +817,32 @@ Crie um roteiro reproduzível cobrindo:
 - **Teste de Caos / Resiliência:** Derrubar 1 pod worker durante a geração de tokens e medir o comportamento no LangGraph e o acionamento do *Error Trigger* / *fallback* no n8n.
 - **Concorrência:** 1, 2 e 4 requisições simultâneas.
 
-### Estado deste roteiro em 28/11/2026
+### Estado deste roteiro em 29/11/2026
 
 | cenário | estado |
 | :--- | :--- |
 | Distribuído 4 nós, PP e TP | **medido** (Fases A e B) |
-| Escalabilidade de contexto | **medido** em ~46 e 2.040 tokens; 8.000 em andamento |
-| Baseline de 1 nó | não feito — é o que falta para dimensionar o ganho |
-| Distribuído em 2 nós | não feito (daria a curva de escalonamento 2 → 4) |
-| Caos / resiliência | não feito |
-| Concorrência | não feito — **virou o teste mais importante que falta** |
-| Densos (`gemma-4-12b`) | não feito — ver "Densos vão ser testados" |
+| Escalabilidade de contexto | **medido** em ~46, 2.040 e 7.959 tokens |
+| Baseline de 1 nó | **medido** (Fases C e E) — e inverteu a expectativa |
+| Concorrência | **medido** (Fases D e G), com duas correções de método |
+| Densos (`gemma-4-12b`) | **medido** (Fase E) — distribuir é **pior** |
+| Modelo pequeno (4B e 1,7B) | **medido** (Fase F) |
+| Réplicas, uma por nó | **medido** (Fase G) — virou a recomendação da aula |
+| Modelo que só roda distribuído | **medido** (Fase H) — `gpt-oss-120b`, 6 ranks |
 | Rede / crédito de burst | **medido** ([`rede.sh`](rede.sh)): sem estouro |
+| Distribuído em 2 nós | **não será feito** — a curva 1 → 4 já respondeu (Fases C e E) |
+| Qualidade das respostas | não feito — [Fase I](PLANO.md) |
+| Cache de prefixo | não feito — [Fase J](PLANO.md) |
+| Caos / resiliência | não feito — [Fase N](PLANO.md) |
+| Custo por 1M tokens / GPU | não feito — [Fase M](PLANO.md), parte bloqueada |
 
 A concorrência subiu de prioridade por causa da medição de CPU: em PP cada rank
 fica em ~0,4 núcleo, ou seja, há CPU ociosa de sobra para atender requisições
-simultâneas — que é o que um pipeline faz bem. É plausível que **PP vire o jogo
-em concorrência**, e isso inverteria a recomendação para sala de aula, onde 30
-alunos perguntam ao mesmo tempo. Hoje toda a comparação é de **uma requisição
-por vez**.
+simultâneas — que é o que um pipeline faz bem. **Isso foi medido e a hipótese
+caiu**: o PP distribuído ganha 14% de vazão com slots, não "2 a 3×", e a
+resposta para sala de aula não é nenhuma das duas engines — é replicar um
+modelo pequeno (Fase G, 23,48 tok/s agregados). Ver
+[Fase D](faseD/README.md) e [Fase G](faseG/README.md).
 
 O harness é o [`medir.sh`](medir.sh), com duas defesas que a primeira rodada
 não tinha: **nonce** contra cache de prefixo e `prompt_tokens` lido do motor.
@@ -849,9 +879,16 @@ Todo número abaixo com nonce anti-cache, `temperature=0`, raciocínio desligado
 
 Leituras diretas destes números, para a matriz de decisão:
 
-- **Nenhum cenário medido favorece PP.** A matriz não precisa de pesos para
-  esta linha: TP ganha geração nos dois tamanhos, empata prefill e usa uma
-  máquina menos.
+- **Nenhum cenário medido favorece PP** — verdade em 28/11, e **falsa hoje**.
+  Com os dados daquele dia TP ganhava geração nos dois tamanhos, empatava
+  prefill e usava uma máquina menos. Três medições posteriores abriram cenários
+  em que o PP ganha, e nenhuma delas é de velocidade: **alcance** (o
+  `gpt-oss-120b` de 59,03 GiB só roda em 6 ranks, e o `distributed-llama` exige
+  2^n nós — Fase H), **fila justa sob carga** (pior TTFT de 23,8 s contra
+  58,9 s, porque o `llama-server` tem slots e o `dllama-api` não — Fase D) e
+  **prefill a partir de ~2k tokens** (129 contra 178 ms/token em 8k). A leitura
+  correta não é "TP ganha", é **"TP é mais rápido; PP alcança mais longe e
+  distribui melhor a espera"**.
 - **A ocupação de CPU explica o resto.** PP deixa cada rank em ~0,4 núcleo
   porque o token atravessa os nós em sequência; TP mantém ~1,9. É o mesmo
   hardware entregando 4× mais trabalho útil.
@@ -870,12 +907,46 @@ Script Python para consolidar em CSV/Markdown avaliando:
 
 ## 5. Matriz de Decisão Final
 
-**Parcialmente decidida.** Entre as duas engines de inferência distribuída, o
-`distributed-llama` ganha em tudo que foi medido (ver KPIs acima). O que falta
-para a matriz fechar não é mais TP contra PP: é **1 nó contra 4 nós**, que é a
-pergunta de viabilidade, e o custo/1M tokens contra `1x g6f.large`.
+**Fechada em 29/11/2026, com oito fases medidas.** Ela não fechou do jeito que
+a pergunta original supunha. A pergunta era "qual das duas engines de
+inferência distribuída ganha"; a resposta é que **em quatro dos cinco cenários
+a escolha certa não é escolher entre elas**:
 
-Gere um template de tabela comparativa com pesos (Facilidade de Deploy no K8s, Velocidade em CPU, Tolerância a Falhas, Maturidade da API OpenAI-Compatible, Integração com n8n/LangGraph) para embasar a decisão técnica e executiva.
+| cenário | escolha | o número que decide | fase |
+| :--- | :--- | :--- | :--- |
+| modelo que **cabe** em um nó | **um nó, sem distribuir** | distribuir é neutro no melhor caso (`Qwen3-8B`, +5 a 9%) e **−29%** no pior (`gemma-4-12B`) | [C](faseC/README.md), [E](faseE/README.md) |
+| **muitos usuários** (aula) | **réplicas de modelo pequeno** | 23,48 tok/s agregados contra 3,75 do melhor 30B distribuído; pior TTFT de 1,9 s contra 58,9 s | [G](faseG/README.md) |
+| um usuário, **contexto longo** | **TP** (`distributed-llama`) | 3,9× a geração do PP em 8k (2,75 contra 0,71 tok/s), e a vantagem **cresce** com o contexto | [B](faseB/README.md) |
+| modelo que não cabe em 1 nó mas cabe em 4 | **TP** | 5,79 contra 4,01 tok/s, com uma máquina menos | [A](faseA/README.md), [B](faseB/README.md) |
+| modelo que **não cabe em 4 nós** | **PP** (`llama.cpp` RPC) | única engine possível: aceita 5 e 6 ranks, enquanto o `distributed-llama` exige 2^n e 8 nós estouram o teto da conta | [H](faseH/README.md) |
+
+**A inversão que nenhuma medição de velocidade mostraria:** a engine que perdeu
+a comparação da Fase B em todos os tamanhos é a única que roda o maior modelo
+do plano. TP ganha em velocidade, **PP ganha em alcance** — e alcance é o que
+justifica a existência do cluster.
+
+### Os pesos pedidos no plano original, preenchidos com medição
+
+A tabela de pesos era para "embasar a decisão técnica e executiva". Preenchida,
+ela mostra por que a decisão não saiu de um único número:
+
+| critério | PP (`llama.cpp` RPC) | TP (`distributed-llama`) | como foi medido |
+| :--- | :--- | :--- | :--- |
+| Velocidade em CPU, 1 usuário | 4,01 tok/s | **5,79** | Fases A e B, prompt curto |
+| Velocidade com contexto de 8k | 0,71 | **2,75** | bateria de 28/11 |
+| Prefill em 8k | **129 ms/tok** | 178 | idem |
+| Comportamento sob carga | **pior TTFT 23,8 s** | 58,9 s | Fase D |
+| Vazão agregada, 4 simultâneas | 3,41 | **3,75** | Fase D |
+| Alcance (tamanho máximo de modelo) | **qualquer nº de ranks** | só 2^n | Fase H |
+| Facilidade de deploy no k8s | **um Deployment por rank, imagem oficial** | binário próprio, nós fixos no argumento | Fases A e B |
+| Maturidade da API OpenAI-compatible | **completa** (`/v1/chat/completions`, slots, `usage`) | parcial: sem slots, laço de `accept` serial | Fase D |
+| Integração com n8n / LangGraph | **direta** | direta, mas sem `usage.prompt_tokens` confiável | fase2 |
+| Tolerância a falhas | não medida — [Fase N](PLANO.md) | não medida | — |
+| Interruptor de raciocínio | **portável** | não portável | Fase B |
+
+**Nenhuma linha de "tolerância a falhas" foi inventada para completar a
+tabela.** Ela fica vazia até a Fase N medir, porque um peso chutado contamina a
+decisão inteira com a aparência de ter sido medido.
 
 # Resultados da bateria de 28/11: contexto, concorrência e 1 nó contra 4
 
@@ -1494,7 +1565,13 @@ fila justa (PP). Não serve para RAG interativo nem para substituir um
 assistente comercial. E essa é uma conclusão medida, não uma impressão — que é
 exatamente o que o plano pedia da matriz de decisão.
 
-# Roteiro das fases seguintes (28/11/2026)
+# Roteiro das fases seguintes (28/11/2026) — histórico
+
+> **Este roteiro foi cumprido.** Fica como registro de como as fases F, G e H
+> foram priorizadas, e porque as previsões de velocidade registradas aqui
+> **antes** de baixar qualquer modelo são parte do método. O plano vigente é o
+> [`PLANO.md`](PLANO.md), com as Fases I a N.
+
 
 Nomes e tamanhos conferidos no HuggingFace agora, porque os do plano original
 não batiam: `gemma-4-12b` está em `google/gemma-4-12B-it-qat-q4_0-gguf`,
@@ -1540,26 +1617,34 @@ que caber na RAM não é o mesmo que ser utilizável — e não como candidato.
 O `gpt-oss-120b`, ao contrário, é o único modelo grande da escada com
 velocidade plausível, e só existe distribuído. É o modelo-vitrine do projeto.
 
-## Ordem proposta
+## Ordem proposta, e o que de fato aconteceu
 
-1. **Fase C** — `Qwen3-8B` em 1 nó contra 4 nós. Em execução. Decide se
-   distribuir vale a pena quando o modelo cabe.
-2. **Concorrência** — 1, 2 e 4 requisições simultâneas, nas duas engines, sem
-   baixar modelo novo. É o teste mais decisivo que falta: em PP cada rank fica
-   em ~0,4 núcleo, então há CPU ociosa de sobra, e é plausível que PP vire o
-   jogo. A aula é concorrente.
-3. **Denso contra MoE no mesmo nó** — `gemma-4-12B` QAT (6,50 GiB) cabe em 1 nó
-   *e* distribui em 4, então fecha o argumento "MoE muda tudo em CPU" com o
-   mesmo modelo nas duas topologias.
-4. **`gpt-oss-120b` em 5 ranks PP** — o modelo-vitrine, e o único cenário em
-   que o cluster é a única opção possível.
-5. **Fluxos n8n + Model Routing com dois motores** — a camada de entregável.
-6. **FinOps e trilha de GPU** — custo por 1M tokens contra `1x g6f.large`, que
-   o plano marca como linha obrigatória.
-7. **Caos / resiliência** — derrubar um rank durante a geração.
+1. **Fase C** — `Qwen3-8B` em 1 nó contra 4 nós. ✅ **medida**: 4 nós compram
+   de 5 a 9% e pioram o prefill. Distribuir só vale quando o modelo não cabe.
+2. **Concorrência** — 1, 2 e 4 simultâneas nas duas engines. ✅ **medida**
+   (Fase D), com duas correções de método: "sem `-np`" já são 4 slots, e vazão
+   é tokens ÷ relógio, não soma de `tps`. A hipótese de que "PP vira o jogo em
+   concorrência" **caiu**: +14%, não 2 a 3×.
+3. **Denso contra MoE no mesmo nó** — `gemma-4-12B`. ✅ **medida** (Fase E):
+   distribuir é **pior em todas as medidas**, −26 a −29%. E a régua de
+   parâmetros ativos acertou na casa decimal (1,25 previsto, 1,26 medido).
+4. **`gpt-oss-120b`** — ✅ **medido** (Fase H), mas em **6 ranks, não 5**: o
+   `llama.cpp` dá 11.777 Mi ao `rank1` contra ~10.120 aos do meio, e com cinco
+   o rank mais carregado estoura. 1,94 tok/s, dentro da previsão de 1,8 a 2,0.
+5. **Fluxos n8n + Model Routing com dois motores** — ⏳ é a
+   [Fase K](PLANO.md).
+6. **FinOps e trilha de GPU** — ⏳ é a [Fase M](PLANO.md); a parte de GPU está
+   bloqueada por falta de instância livre (8 de 9 ocupadas).
+7. **Caos / resiliência** — ⏳ é a [Fase N](PLANO.md).
 
-Os itens 1 a 4 são medição; 5 a 7 fecham os entregáveis. Nada aqui depende de
-modelo que não exista: todos os cinco GGUF estão com URL e tamanho conferidos.
+Duas fases entraram **fora deste roteiro**, e as duas vieram de resultado
+anterior, não de planejamento:
+
+- a **Fase F** (4B e 1,7B em um nó), porque a Fase C decidiu *onde* a rota
+  simples roda e deixou o *tamanho* em aberto;
+- a **Fase G** (réplicas, uma por nó), porque a Fase D mostrou que nenhuma
+  configuração de 30B distribuído passa de 3,75 tok/s agregados — e "comparar
+  com vários nós" tinha um segundo sentido que o plano nunca havia medido.
 
 # Restrições Obrigatórias (Ambiente AWS Academy)
 - **Compatibilidade estrita com AWS Academy (Learner Lab / Vocareum):**

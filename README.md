@@ -1,5 +1,12 @@
 # k8s (exemplos)
 
+> **Projeto de inferência distribuída de LLM em CPU:** está em
+> [`llm/`](llm/README.md) — nove modelos e topologias medidos em oito fases
+> sobre `r5.large` de 2 vCPU, com o plano das fases seguintes em
+> [`llm/PLANO.md`](llm/PLANO.md). A infraestrutura que sobe o cluster fica no
+> repositório [`config`, pasta `genai/`](https://github.com/tonanuvem/config/tree/main/genai).
+
+
 <li> <b>PARTE 1:</b>
 
 Exemplo para executar sem fazer o download do repo:
