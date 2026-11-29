@@ -41,7 +41,7 @@
     {
       "parameters": {
         "language": "python",
-        "pythonCode": "# FIFO, pulando o que ja tem marcador .feito.\n#\n# O consumidor NAO apaga a tarefa depois de processar, de proposito: ela fica\n# como trilha de auditoria, e \"pendente\" passa a ser \"tem .json e nao tem\n# .feito\". Isso da de graca a propriedade que a Fase N vai medir -- se o motor\n# morrer no meio, a tarefa continua pendente e volta a ser pega, enquanto na\n# rota sincrona a requisicao morre na cara de quem esperava.\nimport time\n\ndef nome(item):\n    b = getattr(item, \"binary\", None) or {}\n    try:\n        d = b[\"data\"]\n    except Exception:\n        return \"\"\n    for chave in (\"fileName\", \"name\"):\n        try:\n            v = d[chave]\n            if v:\n                return str(v)\n        except Exception:\n            pass\n    return \"\"\n\nitens = _input.all()\narquivos = [(nome(i), i) for i in itens]\nfeitos = set(n[:-6] for n, _ in arquivos if n.endswith(\".feito\"))\npendentes = sorted(\n    [(n, i) for n, i in arquivos if n.endswith(\".json\") and n[:-5] not in feitos],\n    key=lambda par: par[0],\n)\n\nif not pendentes:\n    return []\n\ntarefa = pendentes[0][1].json\nreturn [{\"json\": {\n    \"id\": tarefa[\"id\"],\n    \"pergunta\": tarefa[\"pergunta\"],\n    \"texto\": tarefa[\"texto\"],\n    \"enfileirado_em\": tarefa[\"enfileirado_em\"],\n    \"t0_ms\": int(time.time() * 1000),\n    \"pendentes_na_fila\": len(pendentes),\n}}]"
+        "pythonCode": "# FIFO, pulando o que ja tem marcador .feito. O consumidor NAO apaga a tarefa:\n# \"pendente\" e \"tem .json e nao tem .feito\", e por isso tarefa interrompida\n# volta a ser pega sozinha -- a propriedade que a Fase N vai medir.\n#\n# Sem hasattr/getattr (o sandbox nao os tem) e sem _('No') (o runner injeta so\n# _items): tudo por acesso direto em try/except.\nimport time\n\ndef nome(item):\n    try:\n        b = item.binary\n    except Exception:\n        try:\n            b = item[\"binary\"]\n        except Exception:\n            return \"\"\n    try:\n        return str(b[\"data\"][\"fileName\"])\n    except Exception:\n        return \"\"\n\ndef corpo(item):\n    try:\n        return item.json\n    except Exception:\n        try:\n            return item[\"json\"]\n        except Exception:\n            return {}\n\npares = []\nfeitos = []\nfor i in _items:\n    n = nome(i)\n    if n.endswith(\".feito\"):\n        feitos.append(n[:-6])\n    elif n.endswith(\".json\"):\n        pares.append((n, i))\n\npendentes = sorted([p for p in pares if p[0][:-5] not in feitos], key=lambda p: p[0])\nif not pendentes:\n    return []\n\nt = corpo(pendentes[0][1])\nreturn [{\"json\": {\n    \"id\": t[\"id\"],\n    \"pergunta\": t[\"pergunta\"],\n    \"texto\": t[\"texto\"],\n    \"enfileirado_em\": t[\"enfileirado_em\"],\n    \"t0_ms\": time.time() * 1000,\n    \"pendentes_na_fila\": len(pendentes),\n}}]"
       },
       "id": "escolher-a-mais-antiga",
       "name": "Escolher a mais antiga",
@@ -80,14 +80,14 @@
     {
       "parameters": {
         "language": "python",
-        "pythonCode": "# lead_time_s (indicador V8) = da hora em que entrou na fila ate o resultado.\n# E o que o usuario da rota assincrona de fato espera, e nao aparece em\n# nenhuma metrica do motor.\nimport time, datetime\n\nt = _('Escolher a mais antiga').first().json\nr = _json\nagora_ms = int(time.time() * 1000)\n\ndef no_fila(iso):\n    try:\n        return datetime.datetime.fromisoformat(iso).timestamp() * 1000\n    except Exception:\n        return agora_ms\n\nreturn [{\"json\": {\n    \"fase\": \"producao\",\n    \"pergunta_id\": t[\"id\"],\n    \"rota\": \"assincrona\",\n    \"motor\": \"esperto\",\n    \"modelo\": \"Qwen3-30B-A3B\",\n    \"topologia\": \"TP (distributed-llama), 4 nos\",\n    \"resposta\": r.get(\"resposta\", \"\"),\n    \"raciocinio\": r.get(\"raciocinio\", \"\"),\n    \"prompt_tokens\": r.get(\"prompt_tokens\"),\n    \"ttft_s\": r.get(\"ttft_s\"),\n    \"tps\": r.get(\"tps\"),\n    \"tokens\": r.get(\"tokens\"),\n    \"tokens_raciocinio\": r.get(\"tokens_raciocinio\", 0),\n    \"relogio_s\": round((agora_ms - t[\"t0_ms\"]) / 1000.0, 3),\n    \"lead_time_s\": round((agora_ms - no_fila(t[\"enfileirado_em\"])) / 1000.0, 3),\n    \"enfileirado_em\": t[\"enfileirado_em\"],\n    \"erro\": None if r.get(\"resposta\") else \"sem resposta do motor\",\n    \"_arquivo\": \"/models/rotas/resultados/assincrona/%s.json\" % t[\"id\"],\n    \"_marcador\": \"/models/rotas/fila/%s.feito\" % t[\"id\"],\n}}]"
+        "pythonCode": "# _items chega com DOIS itens, por causa do no Merge: [0] e a tarefa que saiu\n# do \"Escolher a mais antiga\" e [1] e a resposta do motor. O Merge existe\n# justamente porque em Python nao ha _('No') para alcancar um no anterior --\n# a unica entrada e _items.\n#\n# lead_time_s (indicador V8) = da entrada na fila ate o resultado. E o que o\n# usuario da rota assincrona de fato espera, e nenhuma metrica do motor da.\nimport time, datetime\n\ndef corpo(item):\n    try:\n        return item.json\n    except Exception:\n        try:\n            return item[\"json\"]\n        except Exception:\n            return {}\n\nt = corpo(_items[0]) if len(_items) > 0 else {}\nr = corpo(_items[1]) if len(_items) > 1 else {}\nagora_ms = time.time() * 1000\n\ntry:\n    entrou_ms = datetime.datetime.fromisoformat(t[\"enfileirado_em\"]).timestamp() * 1000\nexcept Exception:\n    entrou_ms = agora_ms\n\ntry:\n    resposta = r[\"resposta\"]\nexcept Exception:\n    resposta = \"\"\n\ndef opt(d, k, padrao=None):\n    try:\n        return d[k]\n    except Exception:\n        return padrao\n\nident = opt(t, \"id\", \"sem-id\")\nreturn [{\"json\": {\n    \"fase\": \"producao\",\n    \"pergunta_id\": ident,\n    \"rota\": \"assincrona\",\n    \"motor\": \"esperto\",\n    \"modelo\": \"Qwen3-30B-A3B\",\n    \"topologia\": \"TP (distributed-llama), 4 nos\",\n    \"resposta\": resposta,\n    \"raciocinio\": opt(r, \"raciocinio\", \"\"),\n    \"prompt_tokens\": opt(r, \"prompt_tokens\"),\n    \"ttft_s\": opt(r, \"ttft_s\"),\n    \"tps\": opt(r, \"tps\"),\n    \"tokens\": opt(r, \"tokens\"),\n    \"tokens_raciocinio\": opt(r, \"tokens_raciocinio\", 0),\n    \"relogio_s\": round((agora_ms - opt(t, \"t0_ms\", agora_ms)) / 1000.0, 3),\n    \"lead_time_s\": round((agora_ms - entrou_ms) / 1000.0, 3),\n    \"enfileirado_em\": opt(t, \"enfileirado_em\"),\n    \"erro\": None if resposta else \"sem resposta do motor\",\n    \"_arquivo\": \"/models/rotas/resultados/assincrona/\" + ident + \".json\",\n    \"_marcador\": \"/models/rotas/fila/\" + ident + \".feito\",\n}}]"
       },
       "id": "montar-resultado",
       "name": "Montar resultado",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        880,
+        1100,
         0
       ]
     },
@@ -104,7 +104,7 @@
       "type": "n8n-nodes-base.convertToFile",
       "typeVersion": 1.1,
       "position": [
-        1100,
+        1320,
         0
       ]
     },
@@ -120,7 +120,7 @@
       "type": "n8n-nodes-base.readWriteFile",
       "typeVersion": 1,
       "position": [
-        1320,
+        1540,
         0
       ]
     },
@@ -136,7 +136,20 @@
       "type": "n8n-nodes-base.readWriteFile",
       "typeVersion": 1,
       "position": [
-        1540,
+        1760,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "numberInputs": 2
+      },
+      "id": "juntar",
+      "name": "Juntar",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        880,
         0
       ]
     }
@@ -171,11 +184,27 @@
             "node": "Chamar esperto",
             "type": "main",
             "index": 0
+          },
+          {
+            "node": "Juntar",
+            "type": "main",
+            "index": 0
           }
         ]
       ]
     },
     "Chamar esperto": {
+      "main": [
+        [
+          {
+            "node": "Juntar",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Juntar": {
       "main": [
         [
           {
@@ -226,6 +255,6 @@
   "active": false,
   "tags": [],
   "meta": {
-    "nota": "ROTA ASSINCRONA, consumidor. Uma tarefa por minuto, FIFO, pulando o que ja tem .feito. Dois nos Code, em Python: escolher a mais antiga (compara duas listas de arquivos) e montar o resultado (calcula o lead time, que nenhuma metrica do motor da). Timeout de 600 s. O campo 'id' e fixo de proposito: sem ele, cada import:workflow cria um fluxo novo em vez de atualizar o que ja existe. O no de leitura da fila tem alwaysOutputData: um glob sem correspondencia devolveria zero itens e o n8n interromperia o ramo -- que e o estado normal da fila vazia."
+    "nota": "ROTA ASSINCRONA, consumidor. Uma tarefa por minuto, FIFO, pulando o que ja tem .feito. O no Juntar (Merge) existe porque em Python nao ha _('No'): a unica entrada do Code e _items, entao a tarefa e a resposta do motor precisam chegar juntas. Dois Code em Python, timeout de 600 s."
   }
 }

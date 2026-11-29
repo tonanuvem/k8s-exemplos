@@ -262,13 +262,36 @@ Sem um campo `id` no JSON, cada importação **cria um fluxo novo**. Três
 importações deixaram dez fluxos no banco. Os JSON deste projeto têm `id` fixo
 por isso.
 
-### 8. O sandbox do Python proíbe introspecção
+### 8. O sandbox do Python injeta **só `_items`**, e tira builtins
 
-`globals()` não está definido, então não dá para descobrir o ambiente de
-dentro. E **`_input` não existe** neste runner — o nome correto da variável de
-entrada ainda está em aberto, e é o que falta para os três nós Code deste
-projeto rodarem. Descobrir exige uma sonda que teste nome por nome com
-`try/except NameError`, porque não há como listar.
+Resolvido com uma sonda que testou 15 nomes um a um — necessária porque
+`globals()` **não está definido** e não há como listar o ambiente de dentro.
+O resultado:
+
+```
+EXISTEM : _items
+faltam  : _input, items, _json, _node, _now, _today, _workflow,
+          _execution, _env, _vars, _runIndex, _prevNode, _jmespath, _
+```
+
+Também não existem **`hasattr`** nem **`getattr`** — o sintoma é um
+`name 'hasattr' is not defined` que vem do seu próprio código, não do n8n.
+Escreva tudo por acesso direto dentro de `try/except`.
+
+**A consequência de desenho é a que mais importa: não há `_('Nó')`.** O Code em
+Python enxerga **apenas o nó imediatamente anterior**. Nos fluxos deste
+projeto isso mudou duas coisas:
+
+- na `triagem-assincrona`, o nó que listava a fila **saiu**: para contar a
+  posição *e* ler o corpo do webhook no mesmo Code seria preciso juntar dois
+  ramos. A posição passou a ser responsabilidade do consumidor, que já lista a
+  fila de qualquer forma;
+- na `triagem-consumidor`, entrou um nó **Merge** (`Juntar`), porque o
+  `Montar resultado` precisa da tarefa *e* da resposta do motor ao mesmo
+  tempo. Com o Merge, `_items[0]` é a tarefa e `_items[1]` é a resposta.
+
+Em JavaScript nada disso é necessário — `$('Nó')` existe. É o preço de ter os
+nós em Python, e está pago de propósito.
 
 ## Duas armadilhas já conhecidas desta camada
 

@@ -21,31 +21,15 @@
     },
     {
       "parameters": {
-        "operation": "read",
-        "fileSelector": "/models/rotas/fila/*",
-        "options": {}
-      },
-      "id": "olhar-a-fila",
-      "name": "Olhar a fila",
-      "type": "n8n-nodes-base.readWriteFile",
-      "typeVersion": 1,
-      "position": [
-        220,
-        0
-      ],
-      "alwaysOutputData": true
-    },
-    {
-      "parameters": {
         "language": "python",
-        "pythonCode": "# Enfileira e devolve a POSICAO. A posicao nao e enfeite: a Fase L previu que\n# quem espera sem saber que esta numa fila conclui que o sistema travou.\n#\n# Pendente = tem .json e nao tem .feito. O consumidor nao apaga a tarefa, so\n# marca -- e por isso que tarefa interrompida volta a ser pega sozinha.\nimport time, datetime\n\ndef nome(item):\n    \"\"\"O nome do arquivo vem dos metadados do binario; defensivo de proposito,\n    porque a forma muda entre versoes do n8n.\"\"\"\n    b = getattr(item, \"binary\", None) or {}\n    try:\n        d = b[\"data\"]\n    except Exception:\n        return \"\"\n    for chave in (\"fileName\", \"fileNameCompleto\", \"name\"):\n        try:\n            v = d[chave]\n            if v:\n                return str(v)\n        except Exception:\n            pass\n    return \"\"\n\narquivos = [nome(i) for i in _input.all()]\nfeitos = set(n[:-6] for n in arquivos if n.endswith(\".feito\"))\npendentes = [n for n in arquivos if n.endswith(\".json\") and n[:-5] not in feitos]\n\ncorpo = _('Entrada').first().json.get(\"body\") or {}\nagora = time.time()\nident = \"tri-%d\" % int(agora * 1000)\n\nreturn [{\"json\": {\n    \"id\": ident,\n    \"rota\": \"assincrona\",\n    \"texto\": corpo.get(\"texto\", \"\"),\n    \"pergunta\": corpo.get(\"pergunta\", \"Avalie o texto abaixo e classifique em JSON.\"),\n    \"enfileirado_em\": datetime.datetime.fromtimestamp(agora).astimezone().isoformat(),\n    \"posicao_na_fila\": len(pendentes) + 1,\n    \"_arquivo\": \"/models/rotas/fila/%s.json\" % ident,\n}}]"
+        "pythonCode": "# O sandbox do runner de Python tira varios builtins: nao ha globals(), nao ha\n# hasattr, nao ha getattr. E injeta SO _items -- nao existe _input nem _('No'),\n# conferido com uma sonda que testou 15 nomes um a um. Dai o estilo abaixo:\n# acesso direto dentro de try/except, sem introspecao nenhuma.\nimport time, datetime\n\ncorpo = {}\nif _items:\n    item = _items[0]\n    try:\n        j = item.json\n    except Exception:\n        try:\n            j = item[\"json\"]\n        except Exception:\n            j = {}\n    try:\n        b = j[\"body\"]\n    except Exception:\n        b = None\n    corpo = b if b else j\n\ntry:\n    texto = corpo[\"texto\"]\nexcept Exception:\n    texto = \"\"\ntry:\n    pergunta = corpo[\"pergunta\"]\nexcept Exception:\n    pergunta = \"Avalie o texto abaixo e classifique em JSON.\"\n\nagora = time.time()\nident = \"tri-%d\" % (agora * 1000)\n\nreturn [{\"json\": {\n    \"id\": ident,\n    \"rota\": \"assincrona\",\n    \"texto\": texto,\n    \"pergunta\": pergunta,\n    \"enfileirado_em\": datetime.datetime.fromtimestamp(agora).astimezone().isoformat(),\n    \"_arquivo\": \"/models/rotas/fila/\" + ident + \".json\",\n}}]"
       },
       "id": "enfileirar",
       "name": "Enfileirar",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        440,
+        220,
         0
       ]
     },
@@ -86,7 +70,7 @@
       "parameters": {
         "respondWith": "json",
         "responseCode": 202,
-        "responseBody": "={{ JSON.stringify({ id: $('Enfileirar').first().json.id, posicao_na_fila: $('Enfileirar').first().json.posicao_na_fila, aviso: 'o resultado chega depois; consulte pelo id' }) }}",
+        "responseBody": "={{ JSON.stringify({ id: $('Enfileirar').first().json.id, aviso: 'na fila; o resultado chega depois, consulte pelo id' }) }}",
         "options": {}
       },
       "id": "responder-202",
@@ -101,17 +85,6 @@
   ],
   "connections": {
     "Entrada": {
-      "main": [
-        [
-          {
-            "node": "Olhar a fila",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Olhar a fila": {
       "main": [
         [
           {
@@ -162,6 +135,6 @@
   "active": false,
   "tags": [],
   "meta": {
-    "nota": "ROTA ASSINCRONA, entrada. POST /webhook/triagem {texto} -> 202 com id e posicao. Nao chama motor nenhum. Um unico no Code, em Python, porque calcular a posicao exige comparar duas listas de arquivos. O campo 'id' e fixo de proposito: sem ele, cada import:workflow cria um fluxo novo em vez de atualizar o que ja existe. O no de leitura da fila tem alwaysOutputData: um glob sem correspondencia devolveria zero itens e o n8n interromperia o ramo -- que e o estado normal da fila vazia."
+    "nota": "ROTA ASSINCRONA, entrada. POST /webhook/triagem {texto} -> 202 com id. Cinco nos, um Code em Python. O runner injeta SO _items: nao ha _('No'), entao o Code so ve o no anterior -- a leitura da fila saiu daqui e a posicao passou a ser do consumidor, que ja lista a fila."
   }
 }
