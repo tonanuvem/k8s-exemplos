@@ -132,6 +132,14 @@ defensável em vez de enfeite:
 | `simples` | 4 réplicas `Qwen3-1,7B` (Service `motor`) | pergunta curta, aula | 41 s / 300 tok |
 | `qualidade` | `Qwen3-30B-A3B` TP, 4 nós | contexto longo, código | 57 s / 300 tok |
 
+**O desenho concreto do teste está em
+[`EXPLICANDO-SIMPLES.md`](EXPLICANDO-SIMPLES.md#o-teste-de-verdade-que-falta-o-porteiro-que-escolhe-a-porta)**:
+duas portas, 30 perguntas em 5 minutos com 80% curtas, e a porta esperta
+servida **duas vezes** — uma em TP, outra em PP — para medir qual arquitetura
+dá a melhor experiência de aula. Com a conta de máquinas que isso revela:
+**escolher PP para a porta esperta custa metade da porta rápida**, porque o PP
+precisa de uma máquina a mais só para o coordenador (5 contra 4) e só há 7.
+
 **Como implementar.** O roteador decide no LangGraph por duas features baratas
 (tamanho do prompt em tokens e presença de pedido de código), não por um
 classificador que precise de inferência — porque um classificador custaria

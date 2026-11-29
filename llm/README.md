@@ -15,6 +15,7 @@ aqui ficam os manifestos, os scripts de medição e os resultados.
 | **O que vem agora** | [`PLANO.md`](PLANO.md) — fases I a N, com as previsões registradas antes de medir |
 | **Os limites da conta, validados** | [`AWSACADEMY-RESTRICOES.md`](AWSACADEMY-RESTRICOES.md) |
 | **A fila que executa as medições** | [`fila/README.md`](fila/README.md) |
+| **Tudo isso sem jargão** | [`EXPLICANDO-SIMPLES.md`](EXPLICANDO-SIMPLES.md) — para explicar a quem tem 10 anos, ou pressa |
 
 ## As três respostas, em uma frase cada
 
