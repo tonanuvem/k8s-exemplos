@@ -1,6 +1,11 @@
 {
+  "updatedAt": "2026-11-29T21:25:19.084Z",
+  "createdAt": "2026-11-29T21:25:19.084Z",
   "id": "rotaChatSincrono",
   "name": "chat-sincrono",
+  "description": null,
+  "active": true,
+  "isArchived": false,
   "nodes": [
     {
       "parameters": {
@@ -86,9 +91,40 @@
   "settings": {
     "executionOrder": "v1"
   },
-  "active": false,
-  "tags": [],
+  "staticData": null,
   "meta": {
     "nota": "ROTA SINCRONA. POST /webhook/chat {pergunta} -> responde na mesma requisicao, com as metricas do LangGraph. Tres nos, nenhum Code: a gravacao de medicao saiu daqui porque quem mede e o faseI/bateria.sh, em Python, no mesmo esquema de arquivo. Timeout de 60 s, 3x o pior caso medido. O campo 'id' e fixo de proposito: sem ele, cada import:workflow cria um fluxo novo em vez de atualizar o que ja existe."
+  },
+  "nodeGroups": [],
+  "pinData": null,
+  "versionId": "4377b143-1d8f-4376-a27c-1724c0978815",
+  "activeVersionId": "4377b143-1d8f-4376-a27c-1724c0978815",
+  "versionCounter": 2,
+  "triggerCount": 1,
+  "sourceWorkflowId": null,
+  "tags": [],
+  "shared": [
+    {
+      "updatedAt": "2026-11-29T21:25:19.088Z",
+      "createdAt": "2026-11-29T21:25:19.088Z",
+      "role": "workflow:owner",
+      "workflowId": "rotaChatSincrono",
+      "projectId": "XeSAsyZhxJaEGuTJ",
+      "project": {
+        "updatedAt": "2026-11-29T20:22:43.174Z",
+        "createdAt": "2026-11-29T20:22:37.225Z",
+        "id": "XeSAsyZhxJaEGuTJ",
+        "name": "FIAP Lab <admin@admin.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "82754e03-eb2c-42ab-9fed-4da66d62f6f4"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": null,
+    "description": null
   }
 }

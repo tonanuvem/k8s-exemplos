@@ -1,6 +1,11 @@
 {
+  "updatedAt": "2026-11-29T21:25:19.094Z",
+  "createdAt": "2026-11-29T21:25:19.094Z",
   "id": "rotaTriagemCons1",
   "name": "triagem-consumidor",
+  "description": null,
+  "active": true,
+  "isArchived": false,
   "nodes": [
     {
       "parameters": {
@@ -278,9 +283,49 @@
   "settings": {
     "executionOrder": "v1"
   },
-  "active": false,
-  "tags": [],
+  "staticData": {
+    "node:A cada minuto": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
   "meta": {
     "nota": "ROTA ASSINCRONA, consumidor. 'Pendente' e o arquivo da fila que ainda nao tem o campo 'fase': ao terminar, o consumidor grava o resultado POR CIMA do arquivo da fila, que passa a dizer que ja foi feito. Nao da para filtrar por nome porque o 'Extrair tarefas' substitui o json do item pelo conteudo parseado."
+  },
+  "nodeGroups": [],
+  "pinData": null,
+  "versionId": "3c47d4c0-9334-425e-999c-aa1b1250417e",
+  "activeVersionId": "3c47d4c0-9334-425e-999c-aa1b1250417e",
+  "versionCounter": 8,
+  "triggerCount": 1,
+  "sourceWorkflowId": null,
+  "tags": [],
+  "shared": [
+    {
+      "updatedAt": "2026-11-29T21:25:19.096Z",
+      "createdAt": "2026-11-29T21:25:19.096Z",
+      "role": "workflow:owner",
+      "workflowId": "rotaTriagemCons1",
+      "projectId": "XeSAsyZhxJaEGuTJ",
+      "project": {
+        "updatedAt": "2026-11-29T20:22:43.174Z",
+        "createdAt": "2026-11-29T20:22:37.225Z",
+        "id": "XeSAsyZhxJaEGuTJ",
+        "name": "FIAP Lab <admin@admin.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "82754e03-eb2c-42ab-9fed-4da66d62f6f4"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": null,
+    "description": null
   }
 }

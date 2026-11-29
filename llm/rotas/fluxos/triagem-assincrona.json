@@ -1,6 +1,11 @@
 {
+  "updatedAt": "2026-11-29T21:31:22.000Z",
+  "createdAt": "2026-11-29T21:21:10.398Z",
   "id": "rotaTriagemEntra",
   "name": "triagem-assincrona",
+  "description": null,
+  "active": true,
+  "isArchived": false,
   "nodes": [
     {
       "parameters": {
@@ -132,9 +137,40 @@
   "settings": {
     "executionOrder": "v1"
   },
-  "active": false,
-  "tags": [],
+  "staticData": null,
   "meta": {
     "nota": "ROTA ASSINCRONA, entrada. POST /webhook/triagem {texto} -> 202 com id. Cinco nos, um Code em Python. O runner injeta SO _items: nao ha _('No'), entao o Code so ve o no anterior -- a leitura da fila saiu daqui e a posicao passou a ser do consumidor, que ja lista a fila."
+  },
+  "nodeGroups": [],
+  "pinData": null,
+  "versionId": "ba219f1e-61a7-4499-b7b9-070bb65ab62c",
+  "activeVersionId": "ba219f1e-61a7-4499-b7b9-070bb65ab62c",
+  "versionCounter": 7,
+  "triggerCount": 1,
+  "sourceWorkflowId": null,
+  "tags": [],
+  "shared": [
+    {
+      "updatedAt": "2026-11-29T21:21:10.400Z",
+      "createdAt": "2026-11-29T21:21:10.400Z",
+      "role": "workflow:owner",
+      "workflowId": "rotaTriagemEntra",
+      "projectId": "XeSAsyZhxJaEGuTJ",
+      "project": {
+        "updatedAt": "2026-11-29T20:22:43.174Z",
+        "createdAt": "2026-11-29T20:22:37.225Z",
+        "id": "XeSAsyZhxJaEGuTJ",
+        "name": "FIAP Lab <admin@admin.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "82754e03-eb2c-42ab-9fed-4da66d62f6f4"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": null,
+    "description": null
   }
 }

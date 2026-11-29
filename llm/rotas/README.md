@@ -151,8 +151,47 @@ O que **continua sem prova**:
   container** — a porta 5679 do Task Broker já está em uso pelo n8n servidor,
   e o CLI falha com "Do you have another instance of n8n running already?".
   A validação de execução acontece na primeira bateria de verdade.
-- O que vale no fim continua sendo o **export do que de fato rodou**, que
-  substitui estes arquivos.
+- **Os arquivos em [`fluxos/`](fluxos/) já são o export do que rodou.** Foram
+  escritos à mão, importados, executados no cluster e depois exportados de
+  volta por `n8n export:workflow`. O n8n **não alterou nenhum `typeVersion`**
+  dos que eu havia escolhido, nos três fluxos — o que era o risco principal de
+  JSON escrito à mão.
+
+## O consumidor fica como fluxo, e por quê
+
+Decidido em 29/11/2026, com os dois caminhos funcionando — não por preferência.
+
+Ele tem **dez nós** para fazer o que um script faz em quinze linhas, e **três
+deles existem só para contornar o n8n**:
+
+| nó | contorna o quê |
+| :--- | :--- |
+| `Extrair tarefas` | o nó de leitura entrega o conteúdo em binário no disco, por id — fora do alcance do Python |
+| `Juntar` (Merge) | não há `_('Nó')` em Python, e o `Montar resultado` precisa da tarefa **e** da resposta |
+| sobregravar na fila | não existe nó para apagar arquivo; o resultado é gravado **por cima** do arquivo da fila, que passa a ter `fase` e a dizer de si mesmo que foi feito |
+
+O que o fluxo compra em troca: o canvas mostra a fila andando sem ninguém
+abrir SSH, e quem for mexer não precisa saber ler shell. Para um laboratório
+de aula isso vale os três nós extras — e a alternativa, um script, continua
+existindo ao lado no [`bateria.sh`](../faseI/bateria.sh), que é quem mede.
+
+## O primeiro sinal da Fase I, sem querer
+
+Duas perguntas da bateria passaram pelo chat durante os testes, e o
+`Qwen3-1.7B` **acertou uma e errou a outra**:
+
+| pergunta | resposta | |
+| :--- | :--- | :--- |
+| `sin-01` — "Quanto é 15% de 80?" | "15% de 80 é 12." | certo |
+| `sin-02` — "Quantos minutos tem uma hora e meia?" | "30 minutos." | **errado** (são 90) |
+
+E o erro é **determinístico**: o LangGraph fixa `temperature=0` (conferido na
+linha 43 do [`fase2/20-langgraph.yaml`](../fase2/20-langgraph.yaml)), então não
+é azar de amostragem — é reprodutível.
+
+Isso não é a Fase I, é anedota de duas perguntas em um motor. Mas é
+exatamente o tipo de erro que a previsão registrada esperava do modelo pequeno,
+e ele apareceu na primeira vez que alguém perguntou.
 - **o `prompt_tokens` não vem do LangGraph.** O `/run` devolve `ttft_s`, `tps`,
   `tokens` e `tokens_raciocinio`, mas não o número de tokens do prompt. Então o
   `bateria.sh` grava `null` e o `avaliar.py` deixa o V2 (prefill em ms/token)
