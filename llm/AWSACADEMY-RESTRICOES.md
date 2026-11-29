@@ -12,7 +12,7 @@
 | Tamanho de instancia | `nano`, `micro`, `small`, `medium`, **`large`** | "If you attempt to launch a larger instance type, **it will be terminated**" — nao da erro no launch, morre depois |
 | Quantidade | **9 instancias** (qualquer tamanho) na regiao | Limite da CONTA, somando todos os labs |
 | vCPU | **32 vCPU** concorrentes | Com `.large` = 2 vCPU, 9 instancias = 18 vCPU: **o limite de 9 aperta primeiro** |
-| AMI | "Amazon provided Linux and Windows AMIs only" | |
+| AMI | "Quick Start AMIs, **My AMIs**, and Community AMIs" | Marketplace **nao** e suportado. **AMI propria e permitida para SUBIR** -- resta saber se e permitida para CRIAR, o que so um `create-image --dry-run` responde |
 | EBS | Volume de no maximo **100 GB**, `gp2`/`gp3`/`sc1`/`standard` | PIOPs nao suportado |
 | Compra | **On-Demand apenas** | Sem Spot, sem Reserved |
 | IAM | `LabRole` + instance profile **`LabInstanceProfile`** ja criados | Anexar e permitido; **criar** role nao |
@@ -99,9 +99,26 @@ do code-server ja esta em `us-east-1a`, que oferta o tipo.
 
 ## AMI de GPU: nao precisa instalar driver
 
-A restricao "Amazon provided Linux and Windows AMIs only" **nao** barra as
-DLAMIs: elas sao publicadas pela propria Amazon (2149 imagens com owner
-`amazon`). O dry-run de **`g6f.large` + DLAMI em conjunto** foi **PERMITIDO**.
+As DLAMIs passam, e o que prova isso e o **dry-run de `g6f.large` + DLAMI em
+conjunto**, que foi **PERMITIDO** -- nao o raciocinio de que "sao publicadas
+pela propria Amazon".
+
+Esse raciocinio, aliás, partia de uma premissa errada que ficou neste arquivo
+por dois dias: a de que o lab aceitaria "Amazon provided Linux and Windows AMIs
+only". **Essa frase nao esta em lugar nenhum do corpo do Learner Lab** --
+conferido com grep, ela aparecia so no resumo que nos mesmos escrevemos. O que
+o corpo diz, na secao de EC2, e o contrario:
+
+> Supported AMIs: AMI available in us-east-1 or us-west-2. For example, Quick
+> Start AMIs, **My AMIs**, and Community AMIs.
+
+Ou seja, **subir instancia a partir de AMI propria e explicitamente
+suportado**. O que continua em aberto e se a policy permite *criar* a AMI
+(`ec2:CreateImage`, que por baixo precisa de `CreateSnapshot` e
+`RegisterImage`): o corpo do documento nao fala de criacao em nenhum ponto, e
+busca publica nao acha nada especifico do Learner Lab. Resolve-se com um
+`aws ec2 create-image --dry-run`, que devolve `DryRunOperation` se houver
+permissao e `UnauthorizedOperation` se nao houver.
 
 | AMI | Raiz | Observacao |
 | :--- | :--- | :--- |
