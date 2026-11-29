@@ -1,0 +1,118 @@
+# FASE H -- os dois ranks que faltavam: rank5 no node5 e rank6 no node6.
+#
+# Os ranks 1 a 4 vem do faseA/40-ranks.yaml, sem alteracao -- e o mesmo
+# binario, a mesma imagem e os mesmos recursos, de proposito.
+#
+# Diferenca em relacao aos quatro primeiros: limite de memoria em 13 GiB em
+# vez de 12. Com 6 ranks cada um recebe ~9,84 GiB de camadas, mas o
+# llama.cpp distribui pela memoria livre reportada e pode desequilibrar; 13
+# GiB deixa margem sem chegar perto dos ~14 GiB uteis do r5.large.
+#
+# O rank5 cai no node5, que hospeda n8n e LangGraph (~500 MiB somados).
+# Registrado como contaminacao conhecida, e desprezivel na escala de 9,84 GiB.
+---
+apiVersion: v1
+kind: Service
+metadata: { name: rank5, namespace: llm }
+spec:
+  selector: { app: rank, rank: "5" }
+  ports: [{ name: rpc, port: 50052, targetPort: rpc }]
+---
+apiVersion: v1
+kind: Service
+metadata: { name: rank6, namespace: llm }
+spec:
+  selector: { app: rank, rank: "6" }
+  ports: [{ name: rpc, port: 50052, targetPort: rpc }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rank5
+  namespace: llm
+  labels: { app: rank, rank: "5" }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: rank, rank: "5" }
+  template:
+    metadata:
+      labels: { app: rank, rank: "5" }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node5
+      initContainers:
+        - name: baixar-binarios
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - >
+              cd /opt/llama &&
+              curl -sL https://github.com/ggml-org/llama.cpp/releases/download/b12818/llama-b12818-bin-ubuntu-x64.tar.gz
+              | tar xz --strip-components=1 &&
+              test -x ggml-rpc-server && test -f libggml-rpc.so
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+      containers:
+        - name: rpc
+          image: ghcr.io/ggml-org/llama.cpp:server@sha256:535b0b2eb8e184668698ebe8204f86ed5e57825965fc5b81b9992c556822e6b9
+          command: ["/opt/llama/ggml-rpc-server"]
+          args: ["-H", "0.0.0.0", "-p", "50052", "-t", "2", "-c"]
+          env:
+            - { name: LD_LIBRARY_PATH, value: /opt/llama }
+          ports:
+            - { name: rpc, containerPort: 50052 }
+          resources:
+            requests: { cpu: 1000m, memory: 2Gi }
+            limits:   { memory: 13Gi }
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+      volumes:
+        - name: bin
+          emptyDir: {}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rank6
+  namespace: llm
+  labels: { app: rank, rank: "6" }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: rank, rank: "6" }
+  template:
+    metadata:
+      labels: { app: rank, rank: "6" }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node6
+      initContainers:
+        - name: baixar-binarios
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - >
+              cd /opt/llama &&
+              curl -sL https://github.com/ggml-org/llama.cpp/releases/download/b12818/llama-b12818-bin-ubuntu-x64.tar.gz
+              | tar xz --strip-components=1 &&
+              test -x ggml-rpc-server && test -f libggml-rpc.so
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+      containers:
+        - name: rpc
+          image: ghcr.io/ggml-org/llama.cpp:server@sha256:535b0b2eb8e184668698ebe8204f86ed5e57825965fc5b81b9992c556822e6b9
+          command: ["/opt/llama/ggml-rpc-server"]
+          args: ["-H", "0.0.0.0", "-p", "50052", "-t", "2", "-c"]
+          env:
+            - { name: LD_LIBRARY_PATH, value: /opt/llama }
+          ports:
+            - { name: rpc, containerPort: 50052 }
+          resources:
+            requests: { cpu: 1000m, memory: 2Gi }
+            limits:   { memory: 13Gi }
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+      volumes:
+        - name: bin
+          emptyDir: {}

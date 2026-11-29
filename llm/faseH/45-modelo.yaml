@@ -1,0 +1,101 @@
+# FASE H -- gpt-oss-120b MXFP4, o modelo que nao cabe em quatro nos.
+#
+# 63.387.346.208 bytes = 59,03 GiB, conferido na API do HuggingFace. Arquivo
+# unico, sem partes. E a ultima fase do plano, e a unica que exigiu
+# infraestrutura nova.
+#
+# POR QUE SO O llama.cpp RPC RODA ISSO
+#
+# O distributed-llama exige 2^n nos. Com 59,03 GiB e ~13 GiB uteis por
+# r5.large, sao necessarios 5 nos no minimo; o proximo 2^n e 8, e 8 estourava
+# o teto de 9 instancias da conta (a VM do code-server ja ocupa 1). O
+# llama.cpp aceita qualquer numero de ranks, entao o maior modelo do plano
+# roda em UMA engine so -- e isso ja e um resultado: a escolha de engine deixa
+# de ser preferencia e passa a ser requisito.
+#
+# POR QUE SEIS RANKS E NAO CINCO
+#
+# 59,03 / 5 = 11,8 GiB por rank, contra um teto de 12 GiB no manifest e ~14
+# GiB realmente disponiveis num r5.large. Passaria raspando e um OOM no meio
+# de um prefill de minutos nao e risco que valha correr. Com 6 ranks sao 9,84
+# GiB cada, com folga. O llama.cpp distribui as camadas pela memoria livre
+# que cada backend reporta, entao nao e preciso fatiar a mao.
+#
+# ONDE CADA COISA RODA, e o que isso contamina
+#
+#   rank1..rank4   node1..node4   iguais aos das Fases A, C, D e E
+#   rank5          node5          o no de aplicacao; n8n e LangGraph somam
+#                                 ~500 MiB, desprezivel contra 9,84 GiB
+#   rank6          node6          o no novo
+#   coordenador    node6          precisa estar onde esta o arquivo, e o
+#                                 node6 e o unico com disco livre para 59 GiB
+#                                 (o node5 tem 80 GB com ~47 ja ocupados)
+#
+# O node6 fica com DUAS coisas e 2 vCPU. Com "-ngl 99" o coordenador nao
+# calcula camada nenhuma -- ele tokeniza, amostra e orquestra -- mas le o
+# arquivo do disco e empurra os tensores na subida. Entao a assimetria existe
+# e esta registrada: esta fase NAO e comparavel token a token com as Fases A
+# a G, que tinham um pod por no. Ela responde "roda?" e "a que custo?", nao
+# "quanto mais rapido que X".
+#
+# PREVISAO REGISTRADA ANTES DE MEDIR
+#
+# Ancora: Qwen3-30B-A3B (3B ativos) em PP com 4 ranks deu 4,01 tok/s em prompt
+# curto. O gpt-oss-120b tem ~5,1B ativos. Pela regua de ativos, que errou 9 a
+# 15% nas ultimas tres previsoes: 4,01 x 3 / 5,1 = 2,36 tok/s. Mas sao 6 ranks
+# em vez de 4, e em pipeline cada token atravessa TODOS eles -- dois saltos a
+# mais por token. Descontando 15 a 25% por isso:
+#
+#   geracao, prompt curto   1,8 a 2,0 tok/s
+#   prefill                 250 a 350 ms/token
+#   TTFT de prompt curto    15 a 20 s
+#
+# Se a geracao vier MUITO abaixo de 1,8, a suspeita e troca de pagina: 59 GiB
+# de arquivo contra 80 GB de EBS gp3 no node6, lidos na subida.
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: baixar-modelo-gptoss
+  namespace: llm
+spec:
+  backoffLimit: 8
+  template:
+    spec:
+      restartPolicy: OnFailure
+      nodeSelector:
+        kubernetes.io/hostname: node6
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+      containers:
+        - name: baixar
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              D=/models/gguf
+              A="$D/gpt-oss-120b-MXFP4.gguf"
+              ESPERADO=63387346208
+              mkdir -p "$D"
+              # Espaco antes de comecar: 59,03 GiB num volume de 80 GB.
+              df -h /models
+              ATUAL=$(stat -c %s "$A" 2>/dev/null || echo 0)
+              if [ "$ATUAL" = "$ESPERADO" ]; then
+                echo "ja baixado: $ATUAL bytes"; exit 0
+              fi
+              echo "baixando (atual: $ATUAL de $ESPERADO bytes)..."
+              # -C - retoma de onde parou; o backoffLimit alto existe para
+              # isso -- 59 GiB numa sessao de lab que pode cair no meio.
+              curl -fsSL -C - -o "$A" \
+                https://huggingface.co/ggml-org/gpt-oss-120b-GGUF/resolve/main/gpt-oss-120b-MXFP4.gguf
+              FINAL=$(stat -c %s "$A")
+              test "$FINAL" = "$ESPERADO" || { echo "tamanho errado: $FINAL"; exit 1; }
+              echo "ok: $FINAL bytes"
+              df -h /models
+          volumeMounts:
+            - { name: models, mountPath: /models }
+      volumes:
+        - name: models
+          hostPath: { path: /models, type: Directory }

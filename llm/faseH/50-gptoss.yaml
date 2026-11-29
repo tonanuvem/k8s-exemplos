@@ -1,0 +1,89 @@
+# FASE H -- o coordenador do gpt-oss-120b, no node6.
+#
+# Fica no node6 porque o arquivo de 59,03 GiB esta la: o coordenador le o GGUF
+# do disco local e empurra os tensores para os ranks na subida. No node5 nao
+# cabe -- 80 GB com ~47 ja ocupados pelos modelos ja medidos.
+#
+# Seis ranks em --rpc, e "-ngl 99" para que NENHUMA camada fique no
+# coordenador: ele tokeniza, amostra e orquestra.
+#
+# "-c 8192" e nao 16384, de proposito: com 59 GiB de pesos espalhados por seis
+# nos, o KV de 16k disputaria RAM com as camadas no rank que tambem hospeda o
+# coordenador. 8k ainda cobre qualquer prompt de aula, e a fase nao e sobre
+# contexto longo -- a Fase B ja mostrou que 8k custa de 17 a 24 min de prefill
+# mesmo num modelo tres vezes menor.
+#
+# Subir isto demora: sao 59 GiB lidos do EBS e enviados pela rede antes do
+# primeiro token. O failureThreshold de 240 da ~40 min de tolerancia no
+# readinessProbe.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: motor-fase-h
+  namespace: llm
+  labels: { app: motor, fase: h }
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: motor, fase: h }
+  template:
+    metadata:
+      labels: { app: motor, fase: h }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node6
+      initContainers:
+        - name: baixar-binarios
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - >
+              cd /opt/llama &&
+              curl -sL https://github.com/ggml-org/llama.cpp/releases/download/b12818/llama-b12818-bin-ubuntu-x64.tar.gz
+              | tar xz --strip-components=1 &&
+              test -x llama-server && test -f libggml-rpc.so
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+      containers:
+        - name: llama-server
+          image: ghcr.io/ggml-org/llama.cpp:server@sha256:535b0b2eb8e184668698ebe8204f86ed5e57825965fc5b81b9992c556822e6b9
+          command: ["/opt/llama/llama-server"]
+          args:
+            - "--host"
+            - "0.0.0.0"
+            - "--port"
+            - "8080"
+            - "-m"
+            - "/models/gguf/gpt-oss-120b-MXFP4.gguf"
+            - "--alias"
+            - "gpt-oss-120b"
+            - "--rpc"
+            - "rank1:50052,rank2:50052,rank3:50052,rank4:50052,rank5:50052,rank6:50052"
+            - "-ngl"
+            - "99"
+            - "-c"
+            - "8192"
+            - "-t"
+            - "2"
+          env:
+            - { name: LD_LIBRARY_PATH, value: /opt/llama }
+          ports:
+            - { name: http, containerPort: 8080 }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 60
+            periodSeconds: 10
+            failureThreshold: 240
+          resources:
+            requests: { cpu: 500m, memory: 1Gi }
+            limits:   { memory: 6Gi }
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+            - { name: models, mountPath: /models, readOnly: true }
+      volumes:
+        - name: bin
+          emptyDir: {}
+        - name: models
+          hostPath: { path: /models, type: Directory }
