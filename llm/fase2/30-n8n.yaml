@@ -7,6 +7,76 @@
 # Dentro do cluster o n8n alcanca as duas camadas de baixo pelo nome do
 # Service: http://langgraph:8000/run (logica complexa) ou direto no
 # http://motor:8080/v1 (chamada simples, via no de AI Agent / HTTP Request).
+# O launcher dos runners DESCARTA N8N_RUNNERS_STDLIB_ALLOW vindo do ambiente:
+# o /etc/n8n-task-runners.json da imagem tem um "env-overrides" que o zera.
+# Entao definir a variavel no container nao adianta -- foi o que custou uma
+# rodada de teste, com o Python respondendo "Security violations detected" em
+# "import time".
+#
+# Este ConfigMap substitui o arquivo inteiro, mudando UMA linha: a lista de
+# modulos da biblioteca padrao que o Code em Python pode importar. O resto e
+# copia fiel do arquivo da imagem n8nio/runners:2.50.3 -- inclusive os flags de
+# sandbox do node (--disallow-code-generation-from-strings) e do python
+# (-I -B -X disable_remote_debug), que NAO devem ser afrouxados.
+#
+# Pacotes de terceiros seguem proibidos (EXTERNAL_ALLOW vazio): o que os
+# fluxos deste projeto fazem e montar dict e carimbar horario.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: n8n-task-runners
+  namespace: llm
+data:
+  n8n-task-runners.json: |
+    {
+      "task-runners": [
+        {
+          "runner-type": "javascript",
+          "workdir": "/home/runner",
+          "command": "/usr/local/bin/node",
+          "args": [
+            "--disallow-code-generation-from-strings",
+            "--disable-proto=delete",
+            "--no-experimental-webstorage",
+            "/opt/runners/task-runner-javascript/dist/start.js"
+          ],
+          "health-check-server-port": "5681",
+          "allowed-env": [
+            "PATH", "GENERIC_TIMEZONE", "NODE_OPTIONS", "NODE_PATH",
+            "N8N_RUNNERS_AUTO_SHUTDOWN_TIMEOUT",
+            "N8N_RUNNERS_GRACEFUL_SHUTDOWN_TIMEOUT",
+            "N8N_RUNNERS_SHUTDOWN_FORCE_KILL_MARGIN",
+            "N8N_RUNNERS_TASK_TIMEOUT", "N8N_RUNNERS_MAX_CONCURRENCY",
+            "N8N_SENTRY_DSN", "N8N_VERSION", "ENVIRONMENT", "DEPLOYMENT_NAME",
+            "HOME"
+          ],
+          "env-overrides": {
+            "NODE_FUNCTION_ALLOW_BUILTIN": "crypto",
+            "NODE_FUNCTION_ALLOW_EXTERNAL": "moment",
+            "N8N_RUNNERS_HEALTH_CHECK_SERVER_HOST": "0.0.0.0"
+          }
+        },
+        {
+          "runner-type": "python",
+          "workdir": "/home/runner",
+          "command": "/opt/runners/task-runner-python/.venv/bin/python",
+          "args": ["-I", "-B", "-X", "disable_remote_debug", "-m", "src.main"],
+          "health-check-server-port": "5682",
+          "allowed-env": [
+            "PATH", "N8N_RUNNERS_LAUNCHER_LOG_LEVEL",
+            "N8N_RUNNERS_AUTO_SHUTDOWN_TIMEOUT",
+            "N8N_RUNNERS_GRACEFUL_SHUTDOWN_TIMEOUT",
+            "N8N_RUNNERS_TASK_TIMEOUT", "N8N_RUNNERS_MAX_CONCURRENCY",
+            "N8N_SENTRY_DSN", "N8N_VERSION", "ENVIRONMENT", "DEPLOYMENT_NAME"
+          ],
+          "env-overrides": {
+            "N8N_RUNNERS_STDLIB_ALLOW": "json,time,datetime,math,re",
+            "N8N_RUNNERS_EXTERNAL_ALLOW": ""
+          }
+        }
+      ]
+    }
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -156,17 +226,20 @@ spec:
             # Mesmo pod, mesma rede: o broker esta em loopback.
             - { name: N8N_RUNNERS_TASK_BROKER_URI, value: "http://127.0.0.1:5679" }
             - { name: N8N_RUNNERS_AUTH_TOKEN,      value: "lab-runner-token-nao-e-segredo" }
-            # O runner e OUTRO PROCESSO e NAO le o ambiente do n8n -- entao a
-            # lista de imports permitidos tem de estar aqui, e nao la. Sem
-            # isto, "import json" falha dentro do Code em Python.
-            - { name: N8N_RUNNERS_STDLIB_ALLOW, value: "json,time,datetime,math,re,base64,hashlib,random,string,itertools,collections,uuid" }
-            # Nenhum pacote de terceiros: o que os fluxos deste projeto fazem
-            # e manipular dict e carimbar horario.
-            - { name: N8N_RUNNERS_EXTERNAL_ALLOW, value: "" }
+            # NAO adianta por N8N_RUNNERS_STDLIB_ALLOW aqui: o launcher
+            # descarta a variavel do ambiente e aplica o env-overrides do
+            # /etc/n8n-task-runners.json. A lista vai no ConfigMap acima, que
+            # substitui esse arquivo.
           resources:
             requests: { cpu: 50m, memory: 192Mi }
             limits:   { memory: 1Gi }
+          volumeMounts:
+            - name: runners-config
+              mountPath: /etc/n8n-task-runners.json
+              subPath: n8n-task-runners.json
       volumes:
+        - name: runners-config
+          configMap: { name: n8n-task-runners }
         - name: models
           hostPath: { path: /models, type: Directory }
 ---
