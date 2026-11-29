@@ -83,6 +83,46 @@ spec:
             #
             # LAB: "admin"/"admin" com o NodePort 30678 alcancavel da internet
             # enquanto o lab roda. Nao e credencial para nada que importe.
+            # ----------------------------------------------------------------
+            # TASK RUNNER EXTERNO -- e o que destrava Code em Python.
+            #
+            # Nesta imagem o Code em Python NAO roda: nao ha pyodide, nao ha
+            # python no PATH, o unico runner e o js-task-runner, e tanto
+            # "python" quanto "pythonNative" passam pelo PythonTaskRunnerSandbox,
+            # que encaminha o script para um runner EXTERNO. O proprio no Code
+            # tem um arquivo de erro chamado python-runner-unavailable.error.js.
+            #
+            # Com mode=external o n8n para de rodar o runner interno e passa a
+            # esperar que alguem se conecte ao broker. Quem se conecta e o
+            # sidecar "runners" abaixo, que traz os runners de JS E de Python.
+            #
+            # ATENCAO: a partir daqui o sidecar vira dependencia de TODO no
+            # Code, inclusive os de JavaScript. Se ele nao subir, nenhum Code
+            # executa.
+            #
+            # NAO definimos N8N_RUNNERS_BROKER_LISTEN_ADDRESS=0.0.0.0, que e o
+            # que os exemplos de docker-compose mandam fazer. Aqui os dois
+            # containers estao no MESMO POD e compartilham a rede, entao o
+            # sidecar alcanca 127.0.0.1:5679 -- e manter o default (loopback)
+            # impede que o broker fique exposto no IP do pod. O broker executa
+            # codigo arbitrario, e o security group deste lab e aberto.
+            - { name: N8N_RUNNERS_ENABLED, value: "true" }
+            - { name: N8N_RUNNERS_MODE,    value: "external" }
+            # Protege um socket de loopback dentro de um unico pod. Nao e
+            # credencial de nada, pelo mesmo motivo que o admin/admin acima.
+            - { name: N8N_RUNNERS_AUTH_TOKEN, value: "lab-runner-token-nao-e-segredo" }
+
+            # ----------------------------------------------------------------
+            # Telas de boas-vindas, pesquisa e oferta de licenca. Em sala de
+            # aula cada aluno abre a interface uma vez e topa com elas.
+            # Conferidas uma a uma no schema de config desta versao.
+            - { name: N8N_PERSONALIZATION_ENABLED,      value: "false" }
+            - { name: N8N_VERSION_NOTIFICATIONS_ENABLED, value: "false" }
+            - { name: N8N_TEMPLATES_ENABLED,            value: "false" }
+            - { name: N8N_DIAGNOSTICS_ENABLED,          value: "false" }
+            - { name: N8N_HIRING_BANNER_ENABLED,        value: "false" }
+            - { name: N8N_DYNAMIC_BANNERS_ENABLED,      value: "false" }
+            - { name: N8N_HIDE_USAGE_PAGE,              value: "true" }
             - { name: N8N_INSTANCE_OWNER_MANAGED_BY_ENV, value: "true" }
             - { name: N8N_INSTANCE_OWNER_EMAIL, value: "admin@admin.com" }
             - { name: N8N_INSTANCE_OWNER_PASSWORD_HASH, value: "$2a$10$OA/auAWyoFVmmE8v3F1UcO.xm/ZueZMfCVmNr66vZz5ii0WpwXUGK" }
@@ -100,6 +140,26 @@ spec:
             limits:   { memory: 2Gi }
           volumeMounts:
             - { name: models, mountPath: /models }
+
+        # --------------------------------------------------------------------
+        # O sidecar dos runners. Mesma versao do n8n, obrigatoriamente: o
+        # protocolo entre broker e runner nao negocia versao.
+        - name: runners
+          image: n8nio/runners:2.50.3
+          env:
+            # Mesmo pod, mesma rede: o broker esta em loopback.
+            - { name: N8N_RUNNERS_TASK_BROKER_URI, value: "http://127.0.0.1:5679" }
+            - { name: N8N_RUNNERS_AUTH_TOKEN,      value: "lab-runner-token-nao-e-segredo" }
+            # O runner e OUTRO PROCESSO e NAO le o ambiente do n8n -- entao a
+            # lista de imports permitidos tem de estar aqui, e nao la. Sem
+            # isto, "import json" falha dentro do Code em Python.
+            - { name: N8N_RUNNERS_STDLIB_ALLOW, value: "json,time,datetime,math,re,base64,hashlib,random,string,itertools,collections,uuid" }
+            # Nenhum pacote de terceiros: o que os fluxos deste projeto fazem
+            # e manipular dict e carimbar horario.
+            - { name: N8N_RUNNERS_EXTERNAL_ALLOW, value: "" }
+          resources:
+            requests: { cpu: 50m, memory: 192Mi }
+            limits:   { memory: 1Gi }
       volumes:
         - name: models
           hostPath: { path: /models, type: Directory }
