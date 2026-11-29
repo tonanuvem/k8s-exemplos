@@ -25,7 +25,7 @@
     {
       "parameters": {
         "operation": "read",
-        "fileSelector": "/models/rotas/fila/*",
+        "fileSelector": "/models/rotas/fila/*.json",
         "options": {}
       },
       "id": "listar-a-fila",
@@ -41,14 +41,14 @@
     {
       "parameters": {
         "language": "python",
-        "pythonCode": "# FIFO, pulando o que ja tem marcador .feito. O consumidor NAO apaga a tarefa:\n# \"pendente\" e \"tem .json e nao tem .feito\", e por isso tarefa interrompida\n# volta a ser pega sozinha -- a propriedade que a Fase N vai medir.\n#\n# Sem hasattr/getattr (o sandbox nao os tem) e sem _('No') (o runner injeta so\n# _items): tudo por acesso direto em try/except.\nimport time\n\ndef nome(item):\n    try:\n        b = item.binary\n    except Exception:\n        try:\n            b = item[\"binary\"]\n        except Exception:\n            return \"\"\n    try:\n        return str(b[\"data\"][\"fileName\"])\n    except Exception:\n        return \"\"\n\ndef corpo(item):\n    try:\n        return item.json\n    except Exception:\n        try:\n            return item[\"json\"]\n        except Exception:\n            return {}\n\npares = []\nfeitos = []\nfor i in _items:\n    n = nome(i)\n    if n.endswith(\".feito\"):\n        feitos.append(n[:-6])\n    elif n.endswith(\".json\"):\n        pares.append((n, i))\n\npendentes = sorted([p for p in pares if p[0][:-5] not in feitos], key=lambda p: p[0])\nif not pendentes:\n    return []\n\nt = corpo(pendentes[0][1])\nreturn [{\"json\": {\n    \"id\": t[\"id\"],\n    \"pergunta\": t[\"pergunta\"],\n    \"texto\": t[\"texto\"],\n    \"enfileirado_em\": t[\"enfileirado_em\"],\n    \"t0_ms\": time.time() * 1000,\n    \"pendentes_na_fila\": len(pendentes),\n}}]"
+        "pythonCode": "# FIFO. \"Pendente\" = o arquivo ainda NAO tem o campo \"fase\".\n#\n# Por que por conteudo e nao por nome: o no \"Extrair tarefas\" SUBSTITUI o json\n# do item pelo conteudo parseado, entao o fileName desaparece ali. Sem isso o\n# filtro por nome nao casava com nada, o Code devolvia [] e o fluxo terminava\n# em silencio -- sem erro, sem saida, 400 s esperando por nada.\n#\n# Quando o consumidor termina, ele GRAVA O RESULTADO POR CIMA do arquivo da\n# fila. O resultado tem \"fase\": \"producao\", entao o proprio arquivo passa a\n# dizer que ja foi feito. Nao ha no de apagar arquivo no n8n, e isto dispensa\n# o marcador separado.\nimport time\n\ndef conteudo(item):\n    try:\n        c = item[\"json\"][\"conteudo\"]\n    except Exception:\n        return {}\n    try:\n        return c[0]\n    except Exception:\n        return c if c else {}\n\npendentes = []\nfor i in _items:\n    t = conteudo(i)\n    try:\n        t[\"fase\"]\n        continue          # ja processado\n    except Exception:\n        pass\n    try:\n        if t[\"id\"]:\n            pendentes.append(t)\n    except Exception:\n        pass\n\npendentes = sorted(pendentes, key=lambda t: t[\"id\"])\nif not pendentes:\n    return []\n\nt = pendentes[0]\n\ndef tc(chave, padrao=\"\"):\n    try:\n        return t[chave]\n    except Exception:\n        return padrao\n\nreturn [{\"json\": {\n    \"id\": tc(\"id\"),\n    \"pergunta\": tc(\"pergunta\", \"Avalie o texto abaixo e classifique em JSON.\"),\n    \"texto\": tc(\"texto\"),\n    \"enfileirado_em\": tc(\"enfileirado_em\"),\n    \"t0_ms\": time.time() * 1000,\n    \"pendentes_na_fila\": len(pendentes),\n}}]"
       },
       "id": "escolher-a-mais-antiga",
       "name": "Escolher a mais antiga",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        440,
+        660,
         0
       ]
     },
@@ -58,7 +58,7 @@
         "url": "http://langgraph-esperto:8000/run",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ prompt: '/no_think ' + $json.texto + '\\n\\n' + $json.pergunta }) }}",
+        "jsonBody": "={{ JSON.stringify({ prompt: $json.texto + '\\n\\n' + $json.pergunta + ' /no_think' }) }}",
         "options": {
           "timeout": 600000,
           "response": {
@@ -73,21 +73,21 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        660,
+        880,
         0
       ]
     },
     {
       "parameters": {
         "language": "python",
-        "pythonCode": "# _items chega com DOIS itens, por causa do no Merge: [0] e a tarefa que saiu\n# do \"Escolher a mais antiga\" e [1] e a resposta do motor. O Merge existe\n# justamente porque em Python nao ha _('No') para alcancar um no anterior --\n# a unica entrada e _items.\n#\n# lead_time_s (indicador V8) = da entrada na fila ate o resultado. E o que o\n# usuario da rota assincrona de fato espera, e nenhuma metrica do motor da.\nimport time, datetime\n\ndef corpo(item):\n    try:\n        return item.json\n    except Exception:\n        try:\n            return item[\"json\"]\n        except Exception:\n            return {}\n\nt = corpo(_items[0]) if len(_items) > 0 else {}\nr = corpo(_items[1]) if len(_items) > 1 else {}\nagora_ms = time.time() * 1000\n\ntry:\n    entrou_ms = datetime.datetime.fromisoformat(t[\"enfileirado_em\"]).timestamp() * 1000\nexcept Exception:\n    entrou_ms = agora_ms\n\ntry:\n    resposta = r[\"resposta\"]\nexcept Exception:\n    resposta = \"\"\n\ndef opt(d, k, padrao=None):\n    try:\n        return d[k]\n    except Exception:\n        return padrao\n\nident = opt(t, \"id\", \"sem-id\")\nreturn [{\"json\": {\n    \"fase\": \"producao\",\n    \"pergunta_id\": ident,\n    \"rota\": \"assincrona\",\n    \"motor\": \"esperto\",\n    \"modelo\": \"Qwen3-30B-A3B\",\n    \"topologia\": \"TP (distributed-llama), 4 nos\",\n    \"resposta\": resposta,\n    \"raciocinio\": opt(r, \"raciocinio\", \"\"),\n    \"prompt_tokens\": opt(r, \"prompt_tokens\"),\n    \"ttft_s\": opt(r, \"ttft_s\"),\n    \"tps\": opt(r, \"tps\"),\n    \"tokens\": opt(r, \"tokens\"),\n    \"tokens_raciocinio\": opt(r, \"tokens_raciocinio\", 0),\n    \"relogio_s\": round((agora_ms - opt(t, \"t0_ms\", agora_ms)) / 1000.0, 3),\n    \"lead_time_s\": round((agora_ms - entrou_ms) / 1000.0, 3),\n    \"enfileirado_em\": opt(t, \"enfileirado_em\"),\n    \"erro\": None if resposta else \"sem resposta do motor\",\n    \"_arquivo\": \"/models/rotas/resultados/assincrona/\" + ident + \".json\",\n    \"_marcador\": \"/models/rotas/fila/\" + ident + \".feito\",\n}}]"
+        "pythonCode": "# _items chega com DOIS itens, por causa do no Merge: [0] e a tarefa que saiu\n# do \"Escolher a mais antiga\" e [1] e a resposta do motor. O Merge existe\n# justamente porque em Python nao ha _('No') para alcancar um no anterior --\n# a unica entrada e _items.\n#\n# lead_time_s (indicador V8) = da entrada na fila ate o resultado. E o que o\n# usuario da rota assincrona de fato espera, e nenhuma metrica do motor da.\nimport time, datetime\n\ndef corpo(item):\n    try:\n        return item.json\n    except Exception:\n        try:\n            return item[\"json\"]\n        except Exception:\n            return {}\n\nt = corpo(_items[0]) if len(_items) > 0 else {}\nr = corpo(_items[1]) if len(_items) > 1 else {}\nagora_ms = time.time() * 1000\n\ntry:\n    entrou_ms = datetime.datetime.fromisoformat(t[\"enfileirado_em\"]).timestamp() * 1000\nexcept Exception:\n    entrou_ms = agora_ms\n\ntry:\n    resposta = r[\"resposta\"]\nexcept Exception:\n    resposta = \"\"\n\ndef opt(d, k, padrao=None):\n    try:\n        return d[k]\n    except Exception:\n        return padrao\n\nident = opt(t, \"id\", \"sem-id\")\nreturn [{\"json\": {\n    \"fase\": \"producao\",\n    \"pergunta_id\": ident,\n    \"rota\": \"assincrona\",\n    \"motor\": \"esperto\",\n    \"modelo\": \"Qwen3-30B-A3B\",\n    \"topologia\": \"TP (distributed-llama), 4 nos\",\n    \"resposta\": resposta,\n    \"raciocinio\": opt(r, \"raciocinio\", \"\"),\n    \"prompt_tokens\": opt(r, \"prompt_tokens\"),\n    \"ttft_s\": opt(r, \"ttft_s\"),\n    \"tps\": opt(r, \"tps\"),\n    \"tokens\": opt(r, \"tokens\"),\n    \"tokens_raciocinio\": opt(r, \"tokens_raciocinio\", 0),\n    \"relogio_s\": round((agora_ms - opt(t, \"t0_ms\", agora_ms)) / 1000.0, 3),\n    \"lead_time_s\": round((agora_ms - entrou_ms) / 1000.0, 3),\n    \"enfileirado_em\": opt(t, \"enfileirado_em\"),\n    \"erro\": None if resposta else \"sem resposta do motor\",\n    \"_arquivo\": \"/models/rotas/resultados/assincrona/\" + ident + \".json\",\n    \"_na_fila\": \"/models/rotas/fila/\" + ident + \".json\",\n}}]"
       },
       "id": "montar-resultado",
       "name": "Montar resultado",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1100,
+        1320,
         0
       ]
     },
@@ -104,7 +104,7 @@
       "type": "n8n-nodes-base.convertToFile",
       "typeVersion": 1.1,
       "position": [
-        1320,
+        1540,
         0
       ]
     },
@@ -120,23 +120,23 @@
       "type": "n8n-nodes-base.readWriteFile",
       "typeVersion": 1,
       "position": [
-        1540,
+        1760,
         0
       ]
     },
     {
       "parameters": {
         "operation": "write",
-        "fileName": "={{ $('Montar resultado').first().json._marcador }}",
+        "fileName": "={{ $('Montar resultado').first().json._na_fila }}",
         "dataPropertyName": "data",
         "options": {}
       },
       "id": "marcar-feito",
-      "name": "Marcar feito",
+      "name": "Marcar feito na fila",
       "type": "n8n-nodes-base.readWriteFile",
       "typeVersion": 1,
       "position": [
-        1760,
+        1980,
         0
       ]
     },
@@ -149,7 +149,22 @@
       "type": "n8n-nodes-base.merge",
       "typeVersion": 3,
       "position": [
-        880,
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "fromJson",
+        "destinationKey": "conteudo",
+        "options": {}
+      },
+      "id": "extrair-tarefas",
+      "name": "Extrair tarefas",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        440,
         0
       ]
     }
@@ -167,6 +182,17 @@
       ]
     },
     "Listar a fila": {
+      "main": [
+        [
+          {
+            "node": "Extrair tarefas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrair tarefas": {
       "main": [
         [
           {
@@ -241,7 +267,7 @@
       "main": [
         [
           {
-            "node": "Marcar feito",
+            "node": "Marcar feito na fila",
             "type": "main",
             "index": 0
           }
@@ -255,6 +281,6 @@
   "active": false,
   "tags": [],
   "meta": {
-    "nota": "ROTA ASSINCRONA, consumidor. Uma tarefa por minuto, FIFO, pulando o que ja tem .feito. O no Juntar (Merge) existe porque em Python nao ha _('No'): a unica entrada do Code e _items, entao a tarefa e a resposta do motor precisam chegar juntas. Dois Code em Python, timeout de 600 s."
+    "nota": "ROTA ASSINCRONA, consumidor. 'Pendente' e o arquivo da fila que ainda nao tem o campo 'fase': ao terminar, o consumidor grava o resultado POR CIMA do arquivo da fila, que passa a dizer que ja foi feito. Nao da para filtrar por nome porque o 'Extrair tarefas' substitui o json do item pelo conteudo parseado."
   }
 }

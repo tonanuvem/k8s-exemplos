@@ -79,13 +79,22 @@ for mnome, m in motores.items():
         perguntas = [p for r in por_rota for p in por_rota[r][: n // len(por_rota)]]
     for p in perguntas:
         fmt = d["formatos"][p["formato"]]
-        partes = ["/no_think "]
+        # O /no_think vai no FIM, nao no comeco.
+        #
+        # Com ele na frente, numa tarefa que pede para AVALIAR um texto, o
+        # marcador vira parte do texto avaliado: o Qwen3-30B-A3B respondeu
+        # "o uso de 'no_think' no inicio parece ser um comando ou erro de
+        # digitacao, o que torna o texto confuso" -- e criticou o nosso
+        # marcador como se fosse do cliente. Em prompt curto isso nao
+        # aparecia; com anexo, contamina a medicao de qualidade.
+        partes = []
         if p.get("anexo"):
             partes.append(open(os.path.join(base, p["anexo"])).read().strip())
             partes.append("\n\n")
         partes.append(p["pergunta"])
         partes.append("\n\n")
         partes.append(fmt["instrucao"])
+        partes.append(" /no_think")
         itens.append({
             "pergunta_id": p["id"], "rota": p["rota"], "anexo": p.get("anexo"),
             "motor": mnome, "modelo": m["modelo"], "topologia": m["topologia"],

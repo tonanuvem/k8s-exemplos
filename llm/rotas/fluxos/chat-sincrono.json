@@ -25,7 +25,7 @@
         "url": "http://langgraph-rapido:8000/run",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ prompt: '/no_think ' + $json.body.pergunta }) }}",
+        "jsonBody": "={{ JSON.stringify({ prompt: $json.body.pergunta + ' /no_think' }) }}",
         "options": {
           "timeout": 60000,
           "response": {
