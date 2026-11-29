@@ -1,22 +1,43 @@
-# O painel das Fases I a N: o n8n conduzindo as baterias
+# O painel das Fases I a N: o n8n conduzindo as duas rotas
 
 Até a Fase H a medição era `sh medir.sh` no master e o resultado era log de
 texto. Serviu para infraestrutura. **Não serve para qualidade**, por uma razão
 simples: qualidade exige guardar a *resposta inteira* de cada modelo a cada
 pergunta, para conferir depois — e log de texto perde isso.
 
-Daqui em diante o n8n é quem conduz. O papel dele, em três verbos:
+Daqui em diante o n8n é quem conduz. E, com as duas rotas de produto, ele
+passou a ter um papel que não é só de painel: **é ele que implementa a
+diferença entre esperar e enfileirar.**
+
+## As duas rotas
+
+| | **síncrona** | **assíncrona** |
+| :--- | :--- | :--- |
+| cenário | chatbot: pergunta curta | triagem de comentário de rede social ou e-mail |
+| entrada | `POST /webhook/chat` | `POST /webhook/triagem` |
+| resposta ao cliente | a resposta do modelo, na mesma requisição | `202` com `{id, posicao_na_fila}` |
+| timeout do nó HTTP | **60 s** | **600 s** |
+| quem espera | o usuário | ninguém |
+| relógio por item | 16 s (`Qwen3-1.7B`) | 1 min 43 s (`Qwen3-30B-A3B` TP) |
+
+**O timeout é por rota, e isso não é detalhe.** Numa rota em que alguém espera,
+600 s de timeout é esperar por nada: 60 s já é três vezes o pior caso medido e
+devolve o erro enquanto a pessoa ainda está na tela. Na rota assíncrona o pior
+caso medido é 5 min 39 s (`gpt-oss-120b` em uma página), então 600 s dá margem
+real — e, mais importante, **faz a falha falhar rápido**: com
+`EXECUTIONS_TIMEOUT=3600` e um rank morto, o nó ficaria pendurado uma hora por
+item, que é justamente o que a Fase N precisa medir e não sofrer.
+
+## O papel do n8n, em três verbos — e um que não é dele
 
 - **dispara** uma pergunta por vez, na ordem definida pelo arquivo de perguntas;
 - **grava** a resposta completa e as métricas, um arquivo por resposta;
 - **mostra** o progresso no canvas, sem ninguém abrir SSH.
 
-## O que o n8n NÃO faz, e por quê
-
 **Não gera carga simultânea.** O n8n executa em fila com um worker; 30
 requisições "ao mesmo tempo" disparadas por ele sairiam serializadas e a
 medição da Fase L seria falsa. Quem gera carga continua sendo
-[`concorrencia.sh`](../concorrencia.sh) — o n8n coleta o resultado e mostra.
+[`concorrencia.sh`](../concorrencia.sh).
 
 **Não mede TTFT por conta própria.** O nó HTTP Request só vê o corpo completo
 da resposta, nunca o primeiro token. Por isso ele não fala com o motor: fala
@@ -32,96 +53,128 @@ n8n  ──> langgraph-rapido  (MOTOR_BASE_URL=http://motor-rapido:8080/v1)  ─
 ```
 
 O `/run` do LangGraph tem **destino fixo** em `MOTOR_BASE_URL`, lido do
-ambiente no start. Para duas portas há duas saídas possíveis:
+ambiente no start. Três saídas possíveis:
 
 | alternativa | por que foi recusada / aceita |
 | :--- | :--- |
-| nó HTTP do n8n falando direto com cada motor | **recusada**: perde o TTFT, que é metade dos indicadores de velocidade |
-| mudar o LangGraph para aceitar destino no corpo do pedido | **recusada por ora**: mexe no único caminho que produziu as 103 medições anteriores, e quebraria a comparabilidade com elas |
+| nó HTTP do n8n falando direto com cada motor | **recusada**: perde o TTFT, que é o indicador que decide a rota síncrona |
+| mudar o LangGraph para aceitar destino no corpo do pedido | **recusada por ora**: mexe no único caminho que produziu as 103 medições anteriores, e quebraria a comparabilidade |
 | **duas instâncias do LangGraph, uma por motor** | **aceita**: mesmo código, mesma instrumentação, zero mudança no caminho medido. Custa dois pods de 3 m de CPU e 132 MiB no node5, medidos na Fase H |
 
-## Onde os resultados ficam
+**Quem decide o quê.** O n8n decide o **modo de entrega** — a escolha entre
+esperar e enfileirar tem de acontecer no ponto de entrada, antes de o trabalho
+começar. O LangGraph decide o **motor**, com o nó `classificar` que já existe:
+`len(prompt) < 200`. Esse classificador tinha ficado inútil no desenho em que
+toda pergunta tinha uma página; com as duas rotas ele volta a funcionar, porque
+os tamanhos são ~250 e ~2.600 caracteres, e o limiar de 200 está no lugar certo.
 
-**`/models/n8n/resultados/<fase>/<pergunta_id>-<motor>.json`** — um arquivo por
-resposta.
+## Onde as coisas ficam no disco
 
-O caminho tem de ser **dentro de `/models/n8n`**, e isso não é detalhe de
-gosto: o `initContainer` do [`fase2/30-n8n.yaml`](../fase2/30-n8n.yaml) faz
-`chown 1000:1000` só em `/models/n8n`, e o resto de `/models` é de `root`. O
-n8n roda como uid 1000 e **falharia ao gravar em `/models/resultados`**.
+```
+/models/n8n/bateria/     perguntas.json e os anexos, copiados do repositorio
+/models/n8n/fila/        tarefas pendentes da rota assincrona: <id>.json
+/models/n8n/resultados/  <fase>/<pergunta_id>-<motor>.json
+```
 
-**Um arquivo por resposta, não um `jsonl` em append**, por duas razões:
+Tudo **dentro de `/models/n8n`**, e isso não é gosto: o `initContainer` do
+[`fase2/30-n8n.yaml`](../fase2/30-n8n.yaml) faz `chown 1000:1000` só em
+`/models/n8n`, e o resto de `/models` é de `root`. O n8n roda como uid 1000 e
+**falharia ao gravar em `/models/resultados`**.
 
-- o nó Read/Write Files from Disk **sobrescreve**, não anexa — append daria um
-  `Code` node fazendo malabarismo com o arquivo inteiro em memória;
-- com um arquivo por resposta a bateria fica **retomável**: o fluxo pula a
-  pergunta cujo arquivo já existe, que é a mesma propriedade que a
-  [fila](../fila/README.md) tem, e pela mesma razão — o lab expira sozinho e já
-  custou uma bateria pela metade.
+**Um arquivo por resposta, não um `jsonl` em append**, por duas razões: o nó
+Read/Write Files from Disk **sobrescreve**, não anexa; e com um arquivo por
+resposta a bateria fica **retomável** — o fluxo pula a pergunta cujo arquivo já
+existe, que é a mesma propriedade que a [fila](../fila/README.md) tem, e pela
+mesma razão: o lab expira sozinho e já custou uma bateria pela metade.
 
 O `jsonl` consolidado é **derivado**, escrito por
 [`../faseI/avaliar.py`](../faseI/avaliar.py), que também calcula os
 indicadores.
 
-### O esquema de cada arquivo
+### O esquema de cada resultado
 
 ```json
 {
   "fase": "I",
-  "pergunta_id": "cod-03",
-  "familia": "codigo",
-  "anexo": "anexos/deployment-parcial.md",
-  "motor": "rapido",
-  "modelo": "Qwen3-1.7B",
-  "topologia": "4 replicas, 1 no cada",
+  "pergunta_id": "pag-04",
+  "rota": "assincrona",
+  "anexo": "anexos/email-recebido.md",
+  "motor": "esperto",
+  "modelo": "Qwen3-30B-A3B",
+  "topologia": "TP (distributed-llama), 4 nos",
 
   "resposta": "<texto completo, sem corte>",
   "raciocinio": "",
 
   "prompt_tokens": 651,
-  "ttft_s": 26.4,
-  "tps": 4.11,
+  "ttft_s": 72.2,
+  "tps": 4.93,
   "tokens": 148,
   "tokens_raciocinio": 0,
 
-  "relogio_s": 62.9,
-  "iniciado_em": "2026-11-30T14:02:11-03:00",
+  "relogio_s": 102.6,
+  "enfileirado_em": "2026-11-30T14:02:11-03:00",
+  "iniciado_em": "2026-11-30T14:02:12-03:00",
   "erro": null
 }
 ```
 
-Os quatro campos do meio vêm do LangGraph. O `relogio_s` é do **próprio n8n**,
-de ponta a ponta: `relogio_s − (ttft_s + tokens/tps)` é o indicador **V5**, o
-custo da camada, que o plano previa em menos de 100 ms e que agora fica medido
-em vez de presumido.
+As métricas do meio vêm do LangGraph. O `relogio_s` é do **próprio n8n**, de
+ponta a ponta: `relogio_s − (ttft_s + tokens/tps)` é o indicador **V5**, o
+custo da camada, que o plano previa em menos de 100 ms e que agora fica medido.
+Na rota assíncrona, `enfileirado_em` até `iniciado_em` é o **V8, lead time** —
+o que o usuário de verdade espera, e que não aparece em nenhuma métrica do
+motor.
 
 `tokens_raciocinio` é **guarda, não indicador**: tem de ser zero. Se não for, o
 `/no_think` falhou e aquela linha mediu raciocínio invisível, não prefill — foi
 o erro que fez a Fase 2 medir 36 s onde o prefill real era 1,06 s.
 
-## O fluxo, nó por nó
+## Os fluxos, nó por nó
+
+### 1. `chat-sincrono` — a rota que responde na hora
 
 | nó | tipo | o que faz |
 | :--- | :--- | :--- |
-| `Disparar` | Manual / Schedule Trigger | manual durante o desenvolvimento, agendado para a bateria longa |
-| `Ler perguntas` | Read/Write Files from Disk | lê `perguntas.json` do `/models/n8n/bateria/` |
-| `Expandir` | Code | monta o produto perguntas × motores, **ordenado por anexo** (ver Fase J: agrupar é relógio de graça) |
-| `Já respondida?` | Code + If | pula se o arquivo de saída já existe — é o que torna a bateria retomável |
-| `Uma por vez` | Loop Over Items, **batch = 1** | serial de propósito: medir uma coisa por vez é a regra do projeto |
-| `Chamar motor` | HTTP Request | `POST http://langgraph-{{ $json.motor }}:8000/run`, corpo `{"prompt": ...}`, **timeout 600000 ms** |
-| `Gravar` | Read/Write Files from Disk | escreve o JSON do esquema acima |
-| `Resumo` | Code | conta respondidas, falhas e relógio acumulado, para o canvas mostrar |
+| `Entrada` | Webhook `POST /chat`, **Respond: Using Respond to Webhook node** | recebe `{pergunta}` |
+| `Chamar rapido` | HTTP Request | `POST http://langgraph-rapido:8000/run`, **timeout 60000 ms** |
+| `Gravar` | Read/Write Files from Disk | o JSON do esquema acima |
+| `Responder` | Respond to Webhook | devolve `{resposta, ttft_s, relogio_s}` |
 
-**O timeout de 600 s é escolhido, não default.** O pior caso medido de uma
-pergunta de uma página é 5 min 38 s (`gpt-oss-120b`), e o default do n8n
-derrubaria execução legítima. Mas o oposto também é armadilha: com
-`EXECUTIONS_TIMEOUT=3600` e um rank morto, o nó ficaria **pendurado uma hora**
-por pergunta. 600 s dá margem ao pior caso real e **faz a falha falhar rápido
-e ficar registrada** — que é exatamente o que a Fase N precisa medir.
+### 2. `triagem-assincrona` — a rota que enfileira
+
+| nó | tipo | o que faz |
+| :--- | :--- | :--- |
+| `Entrada` | Webhook `POST /triagem` | recebe `{texto}` ou o anexo |
+| `Enfileirar` | Code + Read/Write Files | grava `/models/n8n/fila/<id>.json` com `enfileirado_em` |
+| `Responder 202` | Respond to Webhook | `{id, posicao_na_fila}` — **a posição é o requisito que a Fase L previu**: quem espera sem saber que está numa fila conclui que o sistema travou |
+
+### 3. `triagem-consumidor` — o que esvazia a fila
+
+| nó | tipo | o que faz |
+| :--- | :--- | :--- |
+| `A cada minuto` | Schedule Trigger | o motor faz um item por vez; não há o que ganhar disparando mais |
+| `Pegar a mais antiga` | Read/Write Files + Code | FIFO, e **pula tarefa cujo resultado já existe** |
+| `Chamar esperto` | HTTP Request | `POST http://langgraph-esperto:8000/run`, **timeout 600000 ms** |
+| `Gravar resultado` | Read/Write Files from Disk | o JSON, com `enfileirado_em` preservado para o lead time |
+| `Remover da fila` | Code | só depois de gravar: se o motor morrer, a tarefa fica pendente e é retomada — é a previsão de resiliência da Fase N |
+
+### 4. `bateria-fase-I` — o que mede
+
+| nó | tipo | o que faz |
+| :--- | :--- | :--- |
+| `Disparar` | Manual / Schedule Trigger | manual no desenvolvimento, agendado para a bateria |
+| `Ler perguntas` | Read/Write Files from Disk | `perguntas.json` de `/models/n8n/bateria/` |
+| `Expandir` | Code | produto perguntas × motores, **agrupado por anexo** (Fase J: agrupar é relógio de graça, e a comparação com a embaralhada é o experimento) |
+| `Já respondida?` | Code + If | pula se o arquivo de saída existe |
+| `Uma por vez` | Loop Over Items, **batch = 1** | serial de propósito: medir uma coisa por vez é a regra do projeto |
+| `Chamar motor` | HTTP Request | `langgraph-{{ $json.motor }}`, timeout pela rota da pergunta |
+| `Gravar` | Read/Write Files from Disk | um arquivo por resposta |
+| `Resumo` | Code | respondidas, falhas e relógio acumulado, para o canvas |
 
 ## Versionar e importar
 
-O JSON do fluxo é **exportado da instância que rodou**, não escrito à mão:
+O JSON dos fluxos é **exportado da instância que rodou**, não escrito à mão:
 
 ```bash
 kubectl -n llm exec deploy/n8n -c n8n -- \
@@ -138,14 +191,14 @@ kubectl -n llm exec deploy/n8n -c n8n -- \
 
 Fluxo escrito à mão em JSON não é verificável — não há como saber se importa
 sem importar. Então o que entra no repositório é o export do que de fato
-rodou, e a especificação de nós acima é o que permite reconstruí-lo se o
-export se perder.
+rodou, e a especificação de nós acima é o que permite reconstruí-lo.
 
 ## Duas armadilhas já conhecidas desta camada
 
 - **O estado do n8n é SQLite em `hostPath` do node5.** `strategy: Recreate` e
   uma réplica só: duas réplicas corromperiam o arquivo. Isso também quer dizer
-  que **o fluxo não sobrevive a `destruir.sh`**, só ao stop/start do lab.
+  que **os fluxos não sobrevivem a `destruir.sh`**, só ao stop/start do lab —
+  daí exportar para o repositório.
 - **O dono da instância é definido por ambiente** e volta ao valor do manifesto
   a cada start do pod. Trocar a senha pela UI não persiste. É proposital no lab
   (estado determinístico) e seria armadilha em produção. O NodePort **30678**

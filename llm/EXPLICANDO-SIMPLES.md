@@ -139,101 +139,122 @@ Nunca para ir mais rápido.
 
 ---
 
-## O teste de verdade que falta: o porteiro que escolhe a porta
+## O teste de verdade que falta: o balcão e a caixinha
 
-Até aqui a gente testou um cérebro de cada vez. O teste que falta é o que
-acontece numa aula de verdade, onde as perguntas são **misturadas** — umas
-curtas, umas compridas — e alguém tem de decidir para onde manda cada uma.
+Até aqui a gente testou um cérebro de cada vez. Numa escola de verdade chegam
+**duas coisas bem diferentes**:
 
-Esse alguém é o **roteador**. Pense nele como o **porteiro de um prédio com
-duas portas**:
+**1. Perguntas rápidas.** "Quanto é 15% de 80?", "o que significa HTTPS?",
+"esse comentário é elogio ou reclamação?". Quem perguntou está ali, olhando a
+tela, esperando. Isso é um **balcão de atendimento**: você pergunta e a
+resposta sai na hora.
+
+**2. Textos de uma página para avaliar.** Um monte de comentários que as
+pessoas escreveram na internet sobre a loja, ou um e-mail comprido de um
+cliente reclamando de cobrança. Alguém tem de ler, entender e dizer: "isto é
+cobrança duplicada, é urgente, e este outro aqui vai pro jurídico hoje". Isso é
+uma **caixinha de pedidos**: você deixa o papel na caixinha, pega um número, e
+vai fazer outra coisa. A resposta chega depois.
+
+### E aqui está a sacada
+
+**A mesma lentidão que era um problema no balcão não é problema nenhum na
+caixinha.**
+
+Avaliar um e-mail de uma página leva **1 min 43 s** com o cérebro esperto.
+Esperar 1 min 43 s olhando a tela é insuportável. Deixar na caixinha e voltar
+depois é perfeitamente normal — é assim que funciona a fila do banco, a
+lavanderia, o conserto do sapato. Ninguém fica parado na frente da lavanderia
+olhando a roupa girar.
+
+O número não mudou. **Mudou o que a gente faz enquanto espera.**
+
+### E isso devolve o emprego do porteiro
+
+No desenho anterior deste plano, TODA pergunta tinha uma página e todo mundo
+esperava. Com isso o porteiro ficou sem função: se todas as perguntas têm o
+mesmo tamanho, ele não tem como escolher nada. Agora:
 
 ```
-                            ┌─ PORTA RÁPIDA ────────────────────────┐
-  pergunta curta  ────────► │  2 cópias de Qwen3-1.7B               │
-  "o que é um pod?"         │  nós 1 e 2, uma cópia em cada         │
-                            │  sem juntar mesa nenhuma              │
+                            ┌─ BALCÃO (responde na hora) ───────────┐
+  pergunta curtinha ──────► │  cópias de Qwen3-1.7B, uma por mesa   │
+  "quanto é 15% de 80?"     │  primeira palavra em 2,4 s            │
+                            │  resposta inteira em 16 s             │
                             └───────────────────────────────────────┘
    ┌──────────┐
-   │ PORTEIRO │
+   │ PORTEIRO │  mede o tamanho do papel. É só isso.
    └──────────┘
-                            ┌─ PORTA ESPERTA ───────────────────────┐
-  pergunta comprida ──────► │  Qwen3-30B-A3B, nós 3 a 6             │
-  "resuma este texto"       │  RODADA A: tensor paralelo            │
-                            │  RODADA B: pipeline paralelo          │
+                            ┌─ CAIXINHA (responde depois) ──────────┐
+  uma página inteira ─────► │  Qwen3-30B-A3B em 4 mesas             │
+  "avalie estes            │  1 min 43 s por item                  │
+   comentários"             │  35 itens por hora                    │
+                            │  RODADA A: tensor  RODADA B: pipeline │
                             └───────────────────────────────────────┘
 ```
 
-**O porteiro decide por duas coisas baratas:** o tamanho da pergunta e se ela
-pede código. Ele **não** usa outro cérebro para decidir — isso gastaria uma
-terceira máquina.
+O porteiro mede o tamanho do papel e pronto: **pergunta curtinha vai pro
+balcão, página inteira vai pra caixinha.** Não precisa de um terceiro cérebro
+para decidir — e um cérebro só para decidir gastaria uma máquina inteira.
 
-### Como o teste roda
+### O que cada lado tem de ser bom
 
-30 perguntas em 5 minutos, chegando aos poucos (como numa aula de verdade, não
-todas no mesmo segundo). **Todas do mesmo tamanho: uma página**, mais ou menos
-uma folha de caderno.
+| | **balcão** | **caixinha** |
+| :--- | :--- | :--- |
+| o que importa | a resposta aparecer **rápido** | **quantos itens por hora** |
+| o número que manda | 2,4 s para a primeira palavra, 16 s no total | 58 itens/h com o cérebro pequeno, 35 com o esperto |
+| o que **não** importa | — | quando aparece a primeira palavra: ninguém está olhando |
 
-Por que todas iguais? Porque as outras duas medidas já foram feitas e
-encerradas: 3 páginas levam 2 minutos e meio, 12 páginas levam 24 minutos. Não
-dá para usar numa aula, e medir de novo não muda. Uma página é o maior tamanho
-que ainda cabe numa aula — e, de bônus, com todas do mesmo tamanho a
-comparação fica limpa: o que sobrar de diferença é diferença da **tarefa**, não
-do tamanho do papel.
+E tem um bônus: **a caixinha é o primeiro lugar onde o cérebro gigante de 59 GB
+serve para alguma coisa.** Ele leva 5 min 39 s por item, uns 11 itens por hora.
+Num balcão, ninguém aguentaria. Numa caixinha que roda de madrugada, está ótimo.
 
-Isso muda o porteiro. Ele não pode mais olhar o tamanho do papel para decidir,
-porque agora é sempre o mesmo. Ele tem de olhar **o que está sendo pedido**:
-quem pede um pedaço de código vai para a porta esperta, quem pede explicação ou
-resumo vai para a rápida. Das 30 perguntas, 10 pedem código — **uma em cada
-três** vai pela porta esperta.
+### A reviravolta: a caixinha trocou quem ganha
 
-A mesma bateria roda duas vezes: uma com a porta esperta em **tensor
-paralelo**, outra em **pipeline paralelo**. O que se mede: quanto cada aluno
-esperou, quem esperou mais, e quantas perguntas o porteiro mandou para a porta
-errada.
+Lembra que o pipeline paralelo (a linha de montagem) tinha uma vantagem? Ela
+era esta: quando tem **fila de gente esperando**, ele atende quatro pessoas
+por vez, então todos esperam um pouquinho em vez de um esperar muito. Isso é
+ser **justo**.
+
+Só que agora ninguém está esperando na fila da caixinha. Deixaram o papel e
+foram embora. **Ser justo com quem não está esperando não vale nada.** O que
+sobra para comparar é só uma coisa: quantos itens por hora. E nisso o tensor
+paralelo faz um pouquinho mais.
+
+Então a previsão virou duas vezes neste plano, e as duas vezes por causa do
+**formato do produto**, nunca por causa da máquina:
+
+| desenho | quem eu previa que ganha | por quê |
+| :--- | :--- | :--- |
+| todos esperando, 1 em 3 perguntas difíceis | **pipeline** | a fila da porta difícil enche, e ser justo passa a valer |
+| **balcão + caixinha** | **tensor** | na caixinha ninguém espera, e ser justo deixou de valer |
 
 ### A pegadinha da conta de máquinas
 
-E aqui está a parte boa, que só aparece quando a restrição de CPU é de verdade:
-
 | | tensor paralelo | pipeline paralelo |
 | :--- | ---: | ---: |
-| máquinas para a porta esperta | **4** | **5** (4 pedaços + 1 maestro) |
-| sobra para a porta rápida | 2 cópias | **1 cópia** |
+| máquinas para a caixinha | **4** | **5** (4 pedaços + 1 maestro) |
+| sobra para o balcão | 3 cópias | **2 cópias** |
 
-**Escolher pipeline paralelo custa metade da porta rápida.** O PP precisa de
-uma máquina extra só para ser o maestro que organiza a fila dos pedaços, e nós
-só temos 7. Não é um detalhe de configuração — é uma máquina a menos atendendo
-alunos.
+**Escolher pipeline para a caixinha custa uma cópia do balcão.** O PP precisa
+de uma máquina extra só para ser o maestro que organiza os pedaços, e nós só
+temos 7. Não é detalhe de configuração: é uma pessoa a menos atendendo no
+balcão, onde tem gente esperando de verdade.
 
 ### A previsão, registrada antes de medir
 
 Neste projeto a previsão é sempre escrita **antes** do resultado, senão não dá
 para saber se a gente acertou ou se inventou a explicação depois.
 
-**Previsão: o tensor paralelo ganha este teste — mas por pouco.** Com uma em
-cada três perguntas indo para a porta esperta, a fila dela quase nunca tem mais
-de uma pessoa, e sem fila o que importa é velocidade pura, que é onde o TP
-ganha. A única vantagem do PP (ele divide a espera entre quem está na fila,
-porque atende 4 pessoas ao mesmo tempo) **não serve para nada se não houver
-fila**.
+**Previsão: o tensor paralelo ganha**, por dois motivos somados — faz mais
+itens por hora na caixinha, e deixa uma cópia a mais no balcão, que é onde tem
+gente olhando a tela.
 
-**E a previsão de onde isso vira:** acima de ~40% de perguntas difíceis a fila
-da porta esperta passa a ter 3 ou mais pessoas, e aí o PP começa a ganhar — não
-por ser rápido, mas por ser **justo**. A gente já mediu essa diferença isolada:
-com 4 pessoas na fila, a pior espera pela primeira palavra é de **23,8 s no PP
-contra 58,9 s no TP**.
-
-E é aqui que a previsão fica desconfortável, o que é melhor dizer antes:
-**uma em três é 33%, e a virada prevista é em 40%.** A margem é fina. Antes,
-quando a conta era 20%, a previsão era tranquila; com a pergunta de uma página
-ela passou a ser uma aposta de verdade. Se o PP ganhar, não foi surpresa — foi
-a fronteira estar mais perto do que parecia.
-
-Se o resultado for diferente disso, a explicação está errada e vale mais que o
-acerto.
-
----
+**O que derrubaria essa previsão:** se a caixinha for usada com muita gente
+mandando ao mesmo tempo o tempo todo, a fila pode crescer mais rápido do que
+esvazia. Aí o que importa deixa de ser "quantos por hora" e passa a ser "a fila
+dá conta?" — e o pipeline, que atende quatro por vez, pode levar a melhor. O
+limite está medido: **35 itens por hora é o teto do cérebro esperto.** Se
+chegar mais que isso, a fila só cresce, e nenhuma escolha de máquina conserta.
 
 ## E comparando com o mercado? (Opus 4.5, com GPU, na nuvem)
 
@@ -282,13 +303,19 @@ maior custo do projeto, e é o que a próxima fase vai atacar
 
 ## O resumo do resumo
 
-| situação | melhor escolha | quanto pior que o mercado |
-| :--- | :--- | :--- |
-| aula, pergunta curta | 4 cópias do `Qwen3-1.7B` | **+24 s** — dá para usar |
-| resumir um texto | `Qwen3-30B-A3B` em **tensor paralelo** | +2 min — dá para usar com paciência |
-| cérebro de 59 GB | `gpt-oss-120b` em **pipeline paralelo** | +3 min — vale como demonstração |
-| texto de 12 páginas | nenhuma | +24 min — **não use** |
-| cérebro que já cabe | **uma máquina só** | espalhar piora até 29% |
+| situação | onde atende | melhor escolha | quanto custa a espera |
+| :--- | :--- | :--- | :--- |
+| pergunta curta, gente olhando a tela | **balcão** | cópias do `Qwen3-1.7B` | 16 s, e a 1ª palavra em 2,4 s |
+| avaliar comentários ou e-mail de 1 página | **caixinha** | `Qwen3-30B-A3B` em tensor paralelo | 1 min 43 s por item, 35 por hora |
+| a mesma coisa, mas barato | **caixinha** | `Qwen3-1.7B` | 1 min 2 s por item, 58 por hora — **se a qualidade der** |
+| usar o cérebro de 59 GB para algo | **caixinha**, de madrugada | `gpt-oss-120b` em pipeline | 5 min 39 s por item, 11 por hora |
+| texto de 12 páginas | nenhum dos dois | nenhuma | 24 min por item — **não use** |
+| cérebro que já cabe numa máquina | — | **uma máquina só** | espalhar piora até 29% |
+
+E a comparação com o mercado, de uma linha: no **balcão** a diferença é de
+**+24 s** numa pergunta curta, e dá para usar. Na **caixinha** a diferença nem
+é a pergunta certa, porque ninguém está esperando — o que importa lá é se 35
+itens por hora dão conta do que chega.
 
 ## O que eu simplifiquei aqui
 
@@ -300,5 +327,8 @@ Para ser honesto com quem ler isto e depois ler os números de verdade:
   (~0,4 de 2 núcleos), não um cronômetro.
 - O `Opus 4.5` tem duas medições publicadas da mesma fonte que discordam
   (TTFT de 10,6 e de 17,7 s). Usei a mais rápida, que é a que **nos** prejudica.
-- As portas do teste de roteamento ainda **não foram medidas**: a previsão está
-  escrita acima justamente para poder estar errada.
+- O balcão e a caixinha ainda **não foram medidos**: tudo acima vem de medições
+  de um cérebro de cada vez, e a previsão de quem ganha está escrita
+  justamente para poder estar errada.
+- "58 itens por hora" é conta de 3.600 dividido pelo tempo de um item. Com
+  muita gente mandando junto, o número cai — quanto, é o que a Fase L mede.

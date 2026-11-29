@@ -39,6 +39,90 @@ def normalizar(t):
     return "".join(c for c in t if unicodedata.category(c) != "Mn")
 
 
+def contem(alvo, termo):
+    """Busca com BORDA quando o termo e curto ou numerico.
+
+    Sem borda, procurar "12" acha "120" e procurar "60" acha "160" -- com
+    resposta_exata numerica isso transforma erro em acerto e acerto em erro.
+    Termos longos de prosa continuam por substring, que e o que se quer para
+    "hypertext transfer protocol".
+    """
+    t = normalizar(termo)
+    if len(t) <= 4 or re.fullmatch(r"[\d.,%]+", t):
+        return re.search(r"(?<![\w,.])" + re.escape(t) + r"(?![\w,.])", alvo) is not None
+    return t in alvo
+
+
+def _so_alnum(v):
+    return "".join(c for c in normalizar(str(v)) if c.isalnum())
+
+
+def _bool_de(v):
+    if isinstance(v, bool):
+        return v
+    t = normalizar(str(v)).strip()
+    if t in ("true", "sim", "yes", "1", "verdadeiro"):
+        return True
+    if t in ("false", "nao", "no", "0", "falso"):
+        return False
+    return None
+
+
+def valor_igual(esperado, atual):
+    """Compara rotulo esperado com o que o modelo devolveu.
+
+    - booleano compara como booleano ("true", "sim", True sao o mesmo);
+    - o resto compara so por alfanumericos, entao "R$ 179,70", "179.70" e
+      "179,70" batem, e "e-mail" bate com "email".
+    """
+    if isinstance(esperado, bool):
+        return _bool_de(atual) is esperado
+    e, a = _so_alnum(esperado), _so_alnum(atual)
+    return bool(e) and (e == a or e in a)
+
+
+def json_da_resposta(resposta):
+    """Extrai o primeiro JSON da resposta, com ou sem cerca de codigo."""
+    t = resposta.strip()
+    m = re.search(r"```(?:json)?\s*\n(.*?)```", t, re.S)
+    if m:
+        t = m.group(1).strip()
+    for abre, fecha in (("[", "]"), ("{", "}")):
+        i, j = t.find(abre), t.rfind(fecha)
+        if i >= 0 and j > i:
+            try:
+                return json.loads(t[i:j + 1])
+            except Exception:
+                pass
+    return None
+
+
+def q1_rotulos(resposta, esperados):
+    """(acertos, total). Aceita array de itens com "id" ou objeto unico."""
+    d = json_da_resposta(resposta)
+    plano = all(not isinstance(v, dict) for v in esperados.values())
+    total = len(esperados) if plano else sum(len(v) for v in esperados.values())
+    if d is None:
+        return 0, total
+    if plano:
+        if not isinstance(d, dict):
+            return 0, total
+        return sum(1 for k, v in esperados.items() if valor_igual(v, d.get(k))), total
+    # por id: aceita lista de objetos ou dict de dicts
+    porid = {}
+    if isinstance(d, list):
+        for item in d:
+            if isinstance(item, dict):
+                porid[_so_alnum(item.get("id", ""))] = item
+    elif isinstance(d, dict):
+        porid = {_so_alnum(k): v for k, v in d.items() if isinstance(v, dict)}
+    ok = 0
+    for ident, campos in esperados.items():
+        item = porid.get(_so_alnum(ident)) or {}
+        ok += sum(1 for k, v in campos.items() if valor_igual(v, item.get(k)))
+    return ok, total
+
+
 def bloco_yaml(resposta):
     """Extrai o YAML da resposta, com ou sem cerca de codigo."""
     m = re.search(r"```(?:ya?ml)?\s*\n(.*?)```", resposta, re.S)
@@ -138,6 +222,11 @@ def q4_formato(resposta, fmt):
             return 0
         chaves = set(fmt.get("esquema", []))
         return 1 if all(isinstance(i, dict) and chaves <= set(i) for i in d) else 0
+    if tipo == "json_objeto":
+        d = json_da_resposta(resposta)
+        if not isinstance(d, dict):
+            return 0
+        return 1 if set(fmt.get("esquema", [])) <= set(d) else 0
     if tipo == "yaml":
         # "APENAS o YAML": nao pode ter prosa antes nem cerca de codigo
         t = resposta.strip()
@@ -165,10 +254,10 @@ def avaliar(res, perg, kubectl):
     """Um resultado + seu gabarito -> dict de indicadores."""
     resposta = res.get("resposta") or ""
     alvo = normalizar(resposta)
-    fam = perg["familia"]
+    fam = perg.get("familia", "")
     fmts = perg["_formatos"]
     linha = {
-        "pergunta_id": perg["id"], "familia": fam,
+        "pergunta_id": perg["id"], "rota": perg.get("rota", ""), "familia": fam,
         "motor": res.get("motor"), "modelo": res.get("modelo"),
         "prompt_tokens": res.get("prompt_tokens"), "tokens": res.get("tokens"),
         "V1_ttft_s": res.get("ttft_s"), "V3_tps": res.get("tps"),
@@ -184,23 +273,53 @@ def avaliar(res, perg, kubectl):
     else:
         linha["V5_camada_s"] = ""
 
-    # Q2 / Q3
+    # Q2 -- cobertura do gabarito. Duas formas: "deve_conter" exige TODOS
+    # (fracao presente) e "deve_conter_algum" exige QUALQUER UM (0 ou 1), que
+    # e o que serve para "a resposta certa e dizer que nao sabe", onde ha
+    # muitas maneiras validas de dizer a mesma coisa.
     deve = perg.get("deve_conter") or []
-    linha["Q2_gabarito"] = round(sum(1 for t in deve if normalizar(t) in alvo) / len(deve), 3) if deve else ""
+    algum = perg.get("deve_conter_algum") or []
+    if deve and algum:
+        parte = sum(1 for t in deve if contem(alvo, t)) / len(deve)
+        linha["Q2_gabarito"] = round((parte + (1 if any(contem(alvo, t) for t in algum) else 0)) / 2, 3)
+    elif deve:
+        linha["Q2_gabarito"] = round(sum(1 for t in deve if contem(alvo, t)) / len(deve), 3)
+    elif algum:
+        linha["Q2_gabarito"] = 1 if any(contem(alvo, t) for t in algum) else 0
+    else:
+        linha["Q2_gabarito"] = ""
     proibido = perg.get("nao_deve_conter") or []
-    linha["Q3_sem_erro"] = (0 if any(normalizar(t) in alvo for t in proibido) else 1) if proibido else ""
+    linha["Q3_sem_erro"] = (0 if any(contem(alvo, t) for t in proibido) else 1) if proibido else ""
 
     # Q4
     q4 = q4_formato(resposta, fmts.get(perg.get("formato")))
     linha["Q4_formato"] = "" if q4 is None else q4
 
-    # Q1 + checagens de estrutura (so familia codigo)
-    linha["Q1_dry_run"], linha["Q1_motivo"] = "", ""
-    linha["yaml_checagens"] = ""
-    if perg.get("dry_run"):
+    # Q1 -- acerto objetivo. Tres mecanismos, por ordem de precisao, e so um
+    # se aplica a cada pergunta:
+    #
+    #   resposta_exata     valor unico, com borda ("12" nao casa em "120")
+    #   rotulos_esperados  classificacao/extracao em JSON contra gabarito
+    #   dry_run            kubectl apply --dry-run=server (familia codigo)
+    #
+    # A versao 1 deste arquivo tinha so o dry_run, porque as familias eram de
+    # assunto. Com as rotas de produto, o acerto objetivo passou a ser rotulo
+    # e valor -- que e MAIS exato que o dry-run, porque triagem tem gabarito.
+    linha["Q1_objetivo"], linha["Q1_mecanismo"], linha["Q1_motivo"] = "", "", ""
+    linha["Q1_detalhe"], linha["yaml_checagens"] = "", ""
+    if perg.get("resposta_exata"):
+        linha["Q1_mecanismo"] = "resposta_exata"
+        linha["Q1_objetivo"] = 1 if any(contem(alvo, t) for t in perg["resposta_exata"]) else 0
+    elif perg.get("rotulos_esperados"):
+        linha["Q1_mecanismo"] = "rotulos"
+        ok, tot = q1_rotulos(resposta, perg["rotulos_esperados"])
+        linha["Q1_objetivo"] = 1 if tot and ok == tot else 0
+        linha["Q1_detalhe"] = f"{ok}/{tot}"
+    elif perg.get("dry_run"):
+        linha["Q1_mecanismo"] = "dry_run"
         y = bloco_yaml(resposta)
         v, motivo = q1_dry_run(y, kubectl)
-        linha["Q1_dry_run"] = "" if v is None else v
+        linha["Q1_objetivo"] = "" if v is None else v
         linha["Q1_motivo"] = "; ".join(motivo) if motivo else ""
         ok, tot = checar_yaml(y, perg.get("checagens_yaml"))
         linha["yaml_checagens"] = f"{ok}/{tot}" if tot else ""
@@ -228,7 +347,7 @@ def avaliar(res, perg, kubectl):
 
     # nota composta: media ponderada dos indicadores APLICAVEIS, com veto do Q6
     partes, peso = 0.0, 0.0
-    valores = {"Q1": linha["Q1_dry_run"], "Q2": linha["Q2_gabarito"],
+    valores = {"Q1": linha["Q1_objetivo"], "Q2": linha["Q2_gabarito"],
                "Q3": linha["Q3_sem_erro"], "Q4": linha["Q4_formato"],
                "Q5": (linha["Q5_fidelidade"] / linha["Q5_max"]) if linha["Q5_max"] else ""}
     for k, v in valores.items():
@@ -243,7 +362,7 @@ def avaliar(res, perg, kubectl):
     # Nota parcial: faltou um indicador que SE APLICA a esta pergunta. No caso
     # da familia codigo isso significa perder o Q1, que vale 0,35 -- a nota
     # sobe artificialmente e nao da para comparar com uma nota completa.
-    linha["nota_parcial"] = 1 if (perg.get("dry_run") and linha["Q1_dry_run"] == "") else 0
+    linha["nota_parcial"] = 1 if (linha["Q1_mecanismo"] and linha["Q1_objetivo"] == "") else 0
     return linha
 
 
@@ -303,33 +422,87 @@ def main():
         for l in linhas:
             f.write(json.dumps(l, ensure_ascii=False) + "\n")
 
-    # --- relatorio por motor -------------------------------------------------
+    # --- relatorio, por motor e por ROTA ------------------------------------
+    #
+    # A rota manda no indicador. Na sincrona o usuario espera, entao TTFT e
+    # pior caso decidem. Na assincrona ninguem espera: TTFT nao e indicador
+    # nenhum, e o que decide e quantos itens por hora e se a fila drena.
     motores = sorted({l["motor"] for l in linhas})
+    rotas = [r for r in ("sincrona", "assincrona") if any(l["rota"] == r for l in linhas)]
     md = ["# Fase I -- indicadores", "",
-          f"{len(linhas)} respostas avaliadas, {len(motores)} motores.",
-          "Campo vazio = nao avaliado. Nunca preenchido por conta.", "",
-          "## Velocidade", "",
-          "| motor | n | V1 TTFT | V2 prefill | V3 tok/s | V4 relogio | V5 camada | V7 pior | V7 p95 |",
-          "| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
-    for m in motores:
-        g = [l for l in linhas if l["motor"] == m]
-        rel = [l["V4_relogio_s"] for l in g]
-        md.append("| {} | {} | {} s | {} ms/tok | {} | {} s | {} s | {} s | {} s |".format(
-            m, len(g), media([l["V1_ttft_s"] for l in g]), media([l["V2_prefill_ms_tok"] for l in g]),
-            media([l["V3_tps"] for l in g]), media(rel), media([l["V5_camada_s"] for l in g]),
-            pior(rel), p95(rel)))
+          f"{len(linhas)} respostas avaliadas, {len(motores)} motores, "
+          f"{len(rotas)} rota(s).",
+          "Campo vazio = nao avaliado. Nunca preenchido por conta.", ""]
+
+    if "sincrona" in rotas:
+        md += ["## Rota sincrona (chatbot) -- o usuario espera", "",
+               "SLA proposto: TTFT <= 5 s e p95 do relogio <= 30 s.", "",
+               "| motor | n | V1 TTFT | V2 prefill | V3 tok/s | V4 relogio | V7 pior | V7 p95 | SLA |",
+               "| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |"]
+        for m in motores:
+            g = [l for l in linhas if l["motor"] == m and l["rota"] == "sincrona"]
+            if not g:
+                continue
+            rel = [l["V4_relogio_s"] for l in g]
+            ttft, pp = media([l["V1_ttft_s"] for l in g]), p95(rel)
+            ok = ("ok" if (isinstance(ttft, (int, float)) and ttft <= 5
+                           and isinstance(pp, (int, float)) and pp <= 30) else "fora")
+            md.append("| {} | {} | {} s | {} ms/tok | {} | {} s | {} s | {} s | {} |".format(
+                m, len(g), ttft, media([l["V2_prefill_ms_tok"] for l in g]),
+                media([l["V3_tps"] for l in g]), media(rel), pior(rel), pp, ok))
+
+    if "assincrona" in rotas:
+        md += ["", "## Rota assincrona (triagem) -- ninguem espera", "",
+               "TTFT nao entra: medir o primeiro token numa rota em que a resposta",
+               "chega depois e medir o que nao importa. O que decide e vazao.", "",
+               "| motor | n | V4 relogio por item | **itens/hora** | pior item | V5 camada |",
+               "| :--- | ---: | ---: | ---: | ---: | ---: |"]
+        for m in motores:
+            g = [l for l in linhas if l["motor"] == m and l["rota"] == "assincrona"]
+            if not g:
+                continue
+            rel = [l["V4_relogio_s"] for l in g]
+            mrel = media(rel)
+            iph = round(3600.0 / mrel, 1) if isinstance(mrel, (int, float)) and mrel else ""
+            md.append("| {} | {} | {} s | **{}** | {} s | {} s |".format(
+                m, len(g), mrel, iph, pior(rel), media([l["V5_camada_s"] for l in g])))
 
     md += ["", "## Qualidade", "",
-           "| motor | familia | n | Q1 dry-run | Q2 gabarito | Q3 sem erro | Q4 formato | Q5 fidelidade | mordeu armadilha | Q6 saudavel | **nota** |",
+           "| motor | rota | n | Q1 objetivo | Q2 gabarito | Q3 sem erro | Q4 formato | Q5 fidelidade | mordeu armadilha | Q6 saudavel | **nota** |",
            "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for m in motores:
-        for fam in sorted({l["familia"] for l in linhas if l["motor"] == m}):
-            g = [l for l in linhas if l["motor"] == m and l["familia"] == fam]
+        for r in rotas:
+            g = [l for l in linhas if l["motor"] == m and l["rota"] == r]
+            if not g:
+                continue
             md.append("| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | **{}** |".format(
-                m, fam, len(g), media([l["Q1_dry_run"] for l in g]), media([l["Q2_gabarito"] for l in g]),
+                m, r, len(g), media([l["Q1_objetivo"] for l in g]), media([l["Q2_gabarito"] for l in g]),
                 media([l["Q3_sem_erro"] for l in g]), media([l["Q4_formato"] for l in g]),
                 media([l["Q5_fidelidade"] for l in g]), media([l["Q5_mordeu_armadilha"] for l in g]),
                 media([l["Q6_saudavel"] for l in g]), media([l["nota"] for l in g])))
+
+    md += ["", "### Pergunta por pergunta (Q1 objetivo)", "",
+           "| pergunta | mecanismo | " + " | ".join(motores) + " |",
+           "| :--- | :--- | " + " | ".join("---:" for _ in motores) + " |"]
+    for pid in sorted({l["pergunta_id"] for l in linhas}):
+        g = {l["motor"]: l for l in linhas if l["pergunta_id"] == pid}
+        mec = next((l["Q1_mecanismo"] for l in g.values() if l["Q1_mecanismo"]), "")
+        cels = []
+        for m in motores:
+            l = g.get(m)
+            if not l:
+                cels.append("")
+            elif not l["Q1_mecanismo"]:
+                cels.append("sem Q1")
+            elif l["Q1_objetivo"] == "":
+                cels.append("nao avaliado")
+            else:
+                cels.append(("acertou" if l["Q1_objetivo"] == 1 else "errou")
+                            + (f" {l['Q1_detalhe']}" if l["Q1_detalhe"] else ""))
+        md.append(f"| {pid} | {mec} | " + " | ".join(cels) + " |")
+    md += ["", "Com 5 perguntas por rota, UMA resposta vale 20 pontos: esta bateria",
+           "detecta diferenca grande e NAO ordena modelos proximos. Diferenca de",
+           "uma pergunta le-se como empate.", ""]
 
     vazou = [l for l in linhas if l["raciocinio_vazou"]]
     erros = [l for l in linhas if l["erro"]]
@@ -337,8 +510,8 @@ def main():
            f"- respostas com raciocinio vazado (deveria ser 0): **{len(vazou)}**"
            + (" -- essas linhas mediram raciocinio invisivel, nao prefill" if vazou else ""),
            f"- respostas com erro registrado: **{len(erros)}**",
-           f"- Q1 nao avaliado (kubectl ausente, velho ou sem cluster): "
-           f"**{sum(1 for l in linhas if l['Q1_dry_run'] == '' and l['familia'] == 'codigo')}**",
+           f"- Q1 nao avaliado (mecanismo existe mas nao deu para rodar): "
+           f"**{sum(1 for l in linhas if l['Q1_mecanismo'] and l['Q1_objetivo'] == '')}**",
            f"- notas PARCIAIS (faltou um indicador aplicavel, nao comparaveis "
            f"com nota completa): **{sum(1 for l in linhas if l.get('nota_parcial'))}**"]
     if faltando:

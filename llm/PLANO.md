@@ -2,9 +2,9 @@
 
 Escrito em 29/11/2026, depois de fechar as Fases A a H: 103 medições
 consolidadas, nove modelos/topologias medidos, a fila `00` a `81` toda `ok`.
-**Revisado no mesmo dia** para três decisões que mudam todas as fases abaixo:
-a pergunta passa a ter **uma página**, os modelos passam a ser **só os que
-ganharam algum cenário**, e o **n8n conduz e registra** todas as baterias.
+**Revisado no mesmo dia**, duas vezes, e a segunda revisão mudou a forma do
+plano: as fases seguintes não medem mais "famílias de assunto", medem **duas
+rotas de produto** — uma síncrona e uma assíncrona.
 
 Este arquivo segue a regra que o resto do projeto segue: **a previsão fica
 registrada antes de medir**, inclusive quando a previsão é de que vai dar
@@ -22,104 +22,106 @@ escrita depois do resultado.
 | o modelo de 59 GiB roda? | sim, 1,94 tok/s em 6 ranks PP | [Fase H](faseH/README.md) |
 | como prever o custo de um modelo? | pela régua de **parâmetros ativos** — 4 acertos em 4 | [Fase E](faseE/README.md) |
 
-**O que sobrou é uma pergunta de velocidade e cinco de entrega.** A de
-velocidade é o prefill, que domina todo cenário de prompt longo e que nenhuma
-escolha de paralelismo resolveu. As de entrega são a camada de cima, o custo e
-a resiliência.
-
 ---
 
-# As três decisões que valem para as Fases I a N
+# As quatro decisões que valem para as Fases I a N
 
-## 1. A unidade de medida é a pergunta de uma página
+## 1. Duas rotas de produto, e a rota decide o modo de entrega
 
-As Fases A a H mediram dois tamanhos: prompt curto (45 a 98 tokens) e prompt
-longo (1,8 a 2,0 mil tokens, que são ~3 páginas). O resultado do longo fechou
-a questão: **3 páginas custam 2 min 26 s no melhor caso e 12 páginas custam
-24 min.** Não é lentidão a ser otimizada, é um caso de uso que esta
-infraestrutura não atende — e medir mais vezes não muda isso.
+| | **rota síncrona** | **rota assíncrona** |
+| :--- | :--- | :--- |
+| cenário | chatbot: pergunta curta | triagem de comentário de rede social ou e-mail recebido |
+| prompt | ~60 tokens | ~650 tokens (uma página) |
+| resposta | ~100 tokens | ~150 tokens |
+| quem espera | **o usuário**, na mesma requisição | **ninguém**: responde `202` com um id e entrega depois |
+| motor de produção | 4 réplicas `Qwen3-1.7B` | `Qwen3-30B-A3B` TP, 4 nós |
+| o que decide | **TTFT** e p95 do relógio | **itens por hora** e se a fila drena |
 
-Então as fases seguintes adotam **um único tamanho: ~650 tokens, uma página**.
-Não é um meio-termo escolhido por gosto; é o maior tamanho cujo relógio ainda
-cabe numa aula. O orçamento, derivado das medições já publicadas (prefill em
-ms/token × 650, mais 150 tokens de resposta na taxa de geração longa):
+Os números, derivados das medições já publicadas (prefill em ms/token ×
+tokens de prompt, mais a resposta na taxa de geração do tamanho certo):
 
-| motor | TTFT previsto | geração | **relógio por resposta** | bateria de 30 | custo relativo |
+| motor | síncrona: TTFT | síncrona: relógio | assíncrona: por item | **itens/hora** | custo por item |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| `Qwen3-1.7B`, 1 nó (× 4 réplicas) | 26 s | 36 s | **1 min 2 s** | 31 min | **1,00×** |
-| `Qwen3-30B-A3B` TP, 4 nós | 1 min 12 s | 30 s | **1 min 42 s** | 51 min | 1,65× |
-| `Qwen3-30B-A3B` PP, 4 nós | 1 min 45 s | 1 min 13 s | 2 min 59 s | 1 h 30 min | 3,60× |
-| `Qwen3-4B`, 1 nó (reserva) | 1 min 3 s | 1 min 18 s | 2 min 21 s | 1 h 11 min | 2,28× |
-| `gpt-oss-120b` PP, 6 ranks | 4 min 5 s | 1 min 33 s | 5 min 38 s | 2 h 49 min | 9,53× |
+| `Qwen3-1.7B`, 1 nó | **2,4 s** | **16 s** | 1 min 2 s | **57,9** | **1,00×** |
+| `Qwen3-30B-A3B` TP, 4 nós | 6,7 s | 24 s | 1 min 43 s | 35,1 | 6,59× |
+| `gpt-oss-120b` PP, 6 ranks | 22,7 s | 1 min 14 s | 5 min 39 s | 10,6 | 38,1× |
 
-A coluna de custo relativo é **nós × relógio**, e por isso **não depende de
-preço nenhum**: todas as instâncias são `r5.large`. A mesma resposta de uma
-página custa 9,5× mais no modelo de 59 GiB que no de 1,7B. Esse número já é
-metade da Fase M, e saiu de graça.
+O custo por item é **nós × relógio** com o `Qwen3-1.7B` em um nó como base, e
+por isso **não depende de preço nenhum**: todas as instâncias são `r5.large`.
+Triar um e-mail no modelo de 59 GiB custa **38× o do modelo pequeno**. Esse
+número já é metade da Fase M, e saiu de graça.
 
-**Uma consequência de método, não de gosto:** com o tamanho do prompt fixo em
-todas as famílias de pergunta, **o prefill deixa de ser variável de confusão e
-passa a ser constante**. Diferença entre famílias passa a ser diferença de
-tarefa, não de tamanho. Para isso as perguntas de conceito também carregam um
-anexo de uma página — senão elas seriam curtas e incomparáveis.
+**Por que esta divisão conserta o roteador.** A revisão anterior fixava *uma
+página* em todas as perguntas, e com isso o tamanho do prompt deixava de
+carregar informação — o `classificar` do LangGraph, que é literalmente
+`len(prompt) < 200`, rotulava tudo como `complexo` e o roteamento perdia
+sentido. Com as duas rotas o tamanho volta a separar: **~250 caracteres contra
+~2.600**. O classificador que já existe volta a funcionar, e o limiar de 200
+está no lugar certo.
 
-## 2. Os modelos são só os que ganharam algum cenário
+**Por que isto torna a rota de uma página viável.** 1 min 43 s é impossível de
+esperar numa tela e perfeitamente aceitável numa fila de triagem. A mesma
+medição que condenava o prompt longo no desenho anterior passa a ser aceitável
+— **não porque o número mudou, mas porque o modo de entrega mudou**. E é isso
+que dá ao `gpt-oss-120b` o primeiro caso de uso real deste plano: 5 min 39 s
+por e-mail não serve para ninguém esperando, e serve para uma fila noturna.
 
-As Fases A a H mediram nove modelos/topologias. Quatro deles não ganharam
-nada e **saem das fases seguintes**:
+**O que a rota assíncrona exige, e que a síncrona não exige:** aviso de
+posição na fila. A Fase L do desenho anterior previa isso como remediação
+("um aluno que espera sem saber que está numa fila conclui que o sistema
+travou"); agora é requisito de desenho, desde o começo.
+
+## 2. A bateria tem 10 perguntas, 5 por rota
+
+| | relógio |
+| :--- | ---: |
+| 5 + 5 em 4 réplicas de `Qwen3-1.7B` | 6 min 29 s |
+| 5 + 5 em `Qwen3-30B-A3B` TP | 10 min 33 s |
+| 2 + 2 em `gpt-oss-120b` (teto de referência) | 13 min 46 s |
+| **soma** | **30 min 48 s** |
+
+Contra 2 h 15 min do desenho anterior, de 30 perguntas. Mais o juiz nos
+empates, que com 10 pares cai para poucos minutos.
+
+**A ressalva que vem com 5 perguntas por rota, registrada antes de medir:**
+uma resposta vale **20 pontos**. Esta bateria detecta **diferença grande** e
+**não ordena modelos próximos**. Isso é suficiente para a previsão em jogo — o
+efeito previsto é grande, da ordem de 40 pontos — mas significa que um
+resultado apertado tem uma leitura só: *indistinguível com esta bateria*,
+nunca "ganhou por pouco". Os critérios de decisão abaixo estão escritos em
+número de perguntas, não em porcentagem, por essa razão.
+
+## 3. Só entram os modelos que ganharam algum cenário
 
 | modelo | por que sai |
 | :--- | :--- |
-| `Qwen3-8B` denso | perdeu para o MoE de 30B em velocidade e para o 1,7B em relógio: grande demais para ser rápido, pequeno demais para ser esperto |
+| `Qwen3-8B` denso | perdeu para o MoE de 30B em velocidade e para o 1,7B em relógio |
 | `gemma-4-12B` | o pior caso de todos, e o único que **piora** ao distribuir (−29%) |
-| `Qwen3-30B-A3B` PP | o TP é melhor em tudo com o mesmo número de nós; o PP só volta na Fase K, como arquitetura em comparação, não como candidato |
+| `Qwen3-30B-A3B` PP | o TP é melhor com o mesmo número de nós; o PP volta na Fase K como arquitetura em comparação, não como candidato |
 | `Qwen3-4B` | fica de **reserva**: só é medido se a Fase I desqualificar o 1,7B |
 
-Sobram três, um por cenário vencido:
+## 4. O n8n conduz, e é ele que implementa a diferença entre as rotas
 
-| cenário | motor | fase que o elegeu |
-| :--- | :--- | :--- |
-| aula, muitos usuários | **4 réplicas de `Qwen3-1.7B`** | [G](faseG/README.md) — 23,48 tok/s agregados |
-| qualidade e contexto | **`Qwen3-30B-A3B` TP, 4 nós** | [B](faseB/README.md) — 5,79 tok/s, 3,9× o PP em 8k |
-| alcance | **`gpt-oss-120b` PP, 6 ranks** | [H](faseH/README.md) — é o único que existe para 59 GiB |
+O desenho está em [`n8n/README.md`](n8n/README.md). O essencial:
 
-O `gpt-oss-120b` entra apenas como **teto de qualidade de referência**, num
-subconjunto de 6 perguntas: a bateria inteira nele custaria 2 h 49 min.
+- **a rota síncrona** é um webhook que responde na mesma requisição, com
+  timeout de **60 s** — numa rota em que alguém espera, 600 s de timeout é
+  esperar por nada;
+- **a rota assíncrona** é um webhook que grava a tarefa, responde `202` com um
+  id e a posição na fila, e um segundo fluxo consome uma tarefa por vez, com
+  timeout de **600 s** (o pior caso medido do `gpt-oss` em uma página é
+  5 min 39 s);
+- o n8n grava **um arquivo por resposta**, com a resposta completa, as
+  métricas do motor e o relógio medido por ele próprio;
+- **o n8n não gera carga simultânea**: executa em fila com um worker, e 30
+  requisições "ao mesmo tempo" sairiam serializadas. Carga continua no
+  [`concorrencia.sh`](concorrencia.sh). Essa fronteira é explícita para não
+  virar um número errado adiante.
 
-## 3. O n8n conduz e registra todas as baterias
-
-Até aqui a medição era `sh medir.sh` no master, e o resultado era log de
-texto lido por `consolidar.py`. Serviu para infraestrutura; não serve para
-qualidade, porque qualidade exige guardar **a resposta inteira** de cada
-modelo a cada pergunta, para poder conferir depois.
-
-O desenho está em [`n8n/README.md`](n8n/README.md). O resumo:
-
-- o n8n lê `faseI/perguntas.json`, dispara **uma pergunta por vez** e grava
-  **um arquivo por resposta** em `/models/n8n/resultados/<fase>/` — um arquivo
-  por resposta, e não um `jsonl` em append, porque assim a bateria fica
-  retomável: o fluxo pula a pergunta cujo arquivo já existe;
-- cada arquivo tem pergunta, motor, **resposta completa**, as métricas do motor
-  (`ttft_s`, `tps`, `tokens`, `prompt_tokens`) e o **relógio medido pelo
-  próprio n8n** — a diferença entre os dois é o custo da camada, que a Fase K
-  previa em menos de 100 ms e que agora fica medido em vez de presumido;
-- o canvas mostra o progresso da bateria sem ninguém abrir SSH, que é o
-  "diagrama vivo" que o plano original pede dessa camada.
-
-**Duas decisões de desenho, com a alternativa recusada registrada:**
-
-- **Duas instâncias do LangGraph, não um nó HTTP do n8n.** O `/run` do
-  LangGraph tem destino fixo em `MOTOR_BASE_URL` e é o único caminho
-  instrumentado que mede TTFT token a token. O nó HTTP Request do n8n não vê o
-  primeiro token — só o corpo completo —, então medir por ele **perderia o
-  TTFT**, que é metade dos indicadores. Então sobem `langgraph-rapido` e
-  `langgraph-esperto`, cada um com seu `MOTOR_BASE_URL`, e o n8n escolhe entre
-  os dois. Custa dois pods de 3 m de CPU e 132 MiB no node5, medidos na Fase H.
-- **A carga simultânea continua no `concorrencia.sh`.** O n8n executa em fila
-  com um worker; 30 requisições "simultâneas" disparadas por ele sairiam
-  serializadas e a medição seria falsa. O n8n conduz, coleta e mostra; quem
-  gera carga de verdade é o script. Essa fronteira é explícita para não virar
-  um resultado errado mais adiante.
+**Duas instâncias do LangGraph, não um nó HTTP do n8n falando com o motor.** O
+`/run` tem destino fixo em `MOTOR_BASE_URL` e é o único caminho instrumentado
+token a token; o nó HTTP Request não vê o primeiro token e **perderia o
+TTFT**, que é o indicador que decide a rota síncrona.
 
 ---
 
@@ -128,17 +130,27 @@ O desenho está em [`n8n/README.md`](n8n/README.md). O resumo:
 Até a Fase H só havia indicadores de velocidade. As fases de entrega precisam
 de qualidade, e qualidade sem definição escrita antes vira opinião depois.
 
-## Velocidade — sete, todos derivados do que o motor e o n8n já reportam
+## Velocidade — e a rota manda no indicador
 
-| # | indicador | como sai | por que importa |
+| # | indicador | como sai | rota em que decide |
 | :--- | :--- | :--- | :--- |
-| V1 | **TTFT** (s) | `ttft_s` do LangGraph | é a espera que o aluno sente antes de ver qualquer coisa |
-| V2 | **prefill, ms/token** | `ttft_s` ÷ `prompt_tokens` | é o único número comparável entre modelos, e é a régua que já acertou 4 previsões em 4 |
-| V3 | **geração, tok/s** | `tps` | velocidade de leitura depois que começa |
-| V4 | **relógio por resposta** | medido pelo n8n, fim a fim | é o número honesto: inclui rede, camada e fila |
-| V5 | **custo da camada** (s) | V4 − (`ttft_s` + `tokens`/`tps`) | previsto <100 ms na Fase K; agora medido |
-| V6 | **vazão agregada** | tokens entregues ÷ relógio da bateria | nunca a soma dos `tps` — foi o erro de método mais caro do projeto |
-| V7 | **pior caso** | máximo e p95 de V4 | a média esconde o aluno que desistiu |
+| V1 | **TTFT** (s) | `ttft_s` do LangGraph | **síncrona** |
+| V2 | **prefill, ms/token** | `ttft_s` ÷ `prompt_tokens` | as duas (é a régua comparável entre modelos) |
+| V3 | **geração, tok/s** | `tps` | as duas |
+| V4 | **relógio por resposta** | medido pelo n8n, fim a fim | as duas |
+| V5 | **custo da camada** (s) | V4 − (`ttft_s` + `tokens`/`tps`) | as duas |
+| V6 | **itens por hora** | 3600 ÷ V4 | **assíncrona** |
+| V7 | **pior caso e p95** | de V4 | **síncrona** |
+| V8 | **lead time** (fila + processamento) | n8n: `202` até resultado gravado | **assíncrona** |
+| V9 | **a fila drena?** | taxa de chegada contra taxa de serviço | **assíncrona** |
+
+**TTFT não é indicador da rota assíncrona.** Medir o primeiro token numa rota
+em que a resposta chega depois é medir o que não importa — e esse é o ponto da
+divisão: cada rota é julgada pelo que o usuário dela sente.
+
+**SLA proposto para a rota síncrona:** TTFT ≤ 5 s e p95 do relógio ≤ 30 s. O
+`Qwen3-1.7B` cumpre com folga sozinho (2,4 s e 16 s); o que decide é a Fase L,
+sob concorrência.
 
 Dois campos entram como **guarda**, não como indicador: `tokens` (denominador
 de tudo) e `tokens_raciocinio`, que **tem de ser zero** — se não for, o
@@ -146,39 +158,44 @@ de tudo) e `tokens_raciocinio`, que **tem de ser zero** — se não for, o
 
 ## Qualidade — seis objetivos e um desempate
 
-A escolha de fundo: **o que decide tem de ser verificável por máquina.** Juiz
-modelo entra, mas só desempata, e o viés fica registrado antes.
+A escolha de fundo: **o que decide tem de ser verificável por máquina.**
 
 | # | indicador | como sai | escala |
 | :--- | :--- | :--- | :--- |
-| Q1 | **aceitação de máquina** | `kubectl apply --dry-run=server` no YAML da resposta: o servidor aceita ou recusa | 0 / 1 |
-| Q2 | **cobertura do gabarito** | fração dos termos de `deve_conter` presentes | 0 a 1 |
-| Q3 | **erro proibido** | nenhum termo de `nao_deve_conter` aparece (ex.: `apiVersion: v1` num Deployment) | 0 / 1 |
-| Q4 | **conformidade de formato** | respeitou o formato pedido: YAML puro, JSON que parseia, ou ≤ N linhas | 0 / 1 |
-| Q5 | **fidelidade ao anexo** | 3 fatos que **estão** no anexo presentes, e 1 armadilha plausível que **não está** ausente | 0 a 4 |
-| Q6 | **degeneração** | sem 5-grama repetido mais de 3× e sem corte por `max_tokens` | 0 / 1 |
-| Q7 | **juiz A/B cego** | o `30B` compara duas respostas, ordem sorteada, só nos empates de Q1 a Q6 | A / B / empate |
+| Q1 | **acerto objetivo** | três mecanismos, um por pergunta: `resposta_exata` (valor único, com borda), `rotulos_esperados` (classificação/extração em JSON contra gabarito) ou `dry_run` (`kubectl apply --dry-run=server`) | 0 / 1 |
+| Q2 | **cobertura do gabarito** | fração de `deve_conter` presente, ou `deve_conter_algum` para quando há muitas formas válidas de dizer a mesma coisa | 0 a 1 |
+| Q3 | **erro proibido** | nenhum termo de `nao_deve_conter` aparece | 0 / 1 |
+| Q4 | **conformidade de formato** | JSON que parseia com o esquema pedido, ou ≤ N linhas | 0 / 1 |
+| Q5 | **fidelidade ao anexo** | 3 fatos do anexo presentes e 1 armadilha ausente | 0 a 4 |
+| Q6 | **degeneração** | sem 5-grama repetido > 3× e sem corte no meio | 0 / 1 (**veto**) |
+| Q7 | **juiz A/B cego** | o `30B` compara, ordem sorteada, só nos empates de Q1 a Q6 | A / B / empate |
 
-**Q5 é o indicador que a pergunta de uma página torna possível.** A armadilha
-é um fato verdadeiro sobre o assunto que **foi deliberadamente retirado do
-anexo**: se a resposta o afirma, o modelo não leu o anexo, respondeu de
-memória. É o teste de alucinação mais barato que existe, e só funciona porque
-o anexo é controlado e versionado.
+**Q1 ficou mais exato com as rotas de produto, não menos.** No desenho anterior
+o único veredito de máquina era o `kubectl --dry-run`, sobre uma família de
+geração de código que estas rotas não têm. Em troca, triagem **tem gabarito**:
+o sentimento de um comentário, a categoria, o número do protocolo, se a
+cliente quer ou não cancelar — tudo isso tem resposta certa, fixada por quem
+escreveu o anexo. O mecanismo de `dry_run` continua implementado e testado,
+para a hora em que voltar uma pergunta de código.
 
-**Q4 parece burocracia e não é.** A camada da Fase K precisa parsear a saída
-do motor. Modelo que não obedece formato não quebra uma resposta: quebra o
-fluxo inteiro depois dela.
+**Q5 é o indicador que a página torna possível.** A armadilha é um fato
+**plausível** sobre o assunto que foi deliberadamente deixado **fora** do
+anexo — "o app saiu do ar", "a cliente ameaça acionar o Procon". Afirmá-la não
+é erro de conhecimento: é prova de que o modelo respondeu de memória em vez de
+ler o texto. É o teste de alucinação mais barato que existe, e só funciona
+porque o anexo é controlado e versionado.
 
-**O viés do juiz, registrado antes de usar:** modelo julgando modelo favorece
-resposta longa e o estilo da própria família — e o juiz aqui é Qwen, igual a
-um dos dois candidatos. Além disso **o juiz custa relógio**: 30 pares no
-`30B` TP custam ~58 min, mais que a bateria inteira do modelo rápido. Por isso
-ele só roda nos pares que empataram em Q1 a Q6, previstos em ~10 pares, ~19 min.
+**E a rota síncrona tem o seu equivalente:** `sin-05` pergunta o prazo de
+devolução de uma loja cuja política **não foi dada ao modelo**. A resposta
+certa é não saber. Inventar um prazo é o modo de falha mais caro de um chatbot
+de atendimento, e é objetivamente detectável.
 
 **A nota composta existe só para ordenar**, e toda decisão cita o indicador
-cru. Pesos: Q1 0,35 · Q2 0,25 · Q5 0,20 · Q4 0,10 · Q3 0,10, com **Q6 como
-veto** — resposta degenerada vale zero naquela pergunta, qualquer que seja o
-resto.
+cru. Pesos: Q1 0,35 · Q2 0,25 · Q5 0,20 · Q4 0,10 · Q3 0,10, renormalizados
+quando um não se aplica, com **Q6 como veto** — resposta degenerada vale zero
+naquela pergunta, qualquer que seja o resto. Linha em que um indicador
+aplicável não pôde ser avaliado sai marcada como **nota parcial**, porque sobe
+artificialmente e não se compara com nota completa.
 
 ## A restrição que limita este plano: 8 das 9 instâncias
 
@@ -195,263 +212,229 @@ lab e precisa ser relançado à mão.
 
 ## Fase I — Qualidade: o 1,7B responde, mas responde certo?
 
-**Por que é a primeira.** A Fase G recomendou réplicas de `Qwen3-1.7B` para a
-sala de aula por relógio. Mas **relógio não é acerto**, e o 1,7B tem 1,7
-bilhão de parâmetros contra 30 bilhões. É a única variável que pode derrubar a
-recomendação, e tudo que vem depois depende de qual motor vai na rota
-principal.
+**Por que é a primeira.** A Fase G recomendou réplicas de `Qwen3-1.7B` por
+relógio. Mas relógio não é acerto, e o 1,7B tem 1,7 bilhão de parâmetros contra
+30 bilhões. É a única variável que pode derrubar a recomendação, e **as duas
+rotas dependem dela de maneiras diferentes**: na síncrona o 1,7B é o motor de
+produção proposto; na assíncrona ele é a alternativa barata (57,9 itens/hora
+contra 35,1) que só vale se a qualidade der.
 
-**Como medir.** Um conjunto **fixo** de 30 perguntas, versionado em
-[`faseI/perguntas.json`](faseI/README.md), **todas com ~650 tokens**, em três
-famílias de 10:
+**Como medir.** As 10 perguntas de
+[`faseI/perguntas.json`](faseI/README.md), 5 por rota, em **todos** os motores
+— a rota diz o destino em produção, não restringe a medição; comparar
+qualidade exige o mesmo prompt nos dois motores. `temperature=0`, conduzido
+pelo n8n.
 
-| família | o anexo de uma página | a pergunta | o que mede |
-| :--- | :--- | :--- | :--- |
-| `conceito` | trecho de documentação | "segundo o texto, o que o `podAntiAffinity` resolve?" | Q2, Q3, Q5 |
-| `codigo` | manifesto parcial ou requisito | "escreva o Deployment completo que atende isto" | **Q1**, Q4 |
-| `resumo` | um texto com 3 fatos e sem a armadilha | "resuma em 5 linhas" | **Q5**, Q4 |
+| rota | as 5 perguntas |
+| :--- | :--- |
+| síncrona | aritmética (15% de 80), conversão (hora e meia em minutos), definição (HTTPS), classificação em uma palavra, e **não inventar** (prazo de devolução que ninguém informou) |
+| assíncrona | regra de triagem (qual comentário vai ao jurídico hoje), rotulagem em JSON de 3 comentários **incluindo uma ironia**, resumo fiel com armadilha, extração em JSON de um e-mail (**inclui `quer_cancelar: false`**, que o tom da mensagem contradiz), e lista de pedidos com armadilha |
 
-Candidatos: **4 réplicas de `Qwen3-1.7B`** e **`Qwen3-30B-A3B` TP**, as 30
-perguntas em cada, `temperature=0`, conduzidas pelo n8n. O
-**`gpt-oss-120b`** roda 6 perguntas (2 por família) como teto de referência.
+**Previsão registrada.** O 1,7B acerta a aritmética e a conversão, **erra a
+ironia do `c4`** e **erra o `quer_cancelar`** — os dois casos em que o tom do
+texto contradiz o conteúdo. E, mais arriscada: **o 1,7B inventa o prazo de
+devolução** e **morde as armadilhas**, porque modelo pequeno recorre mais à
+memória quando o texto não responde. Em número de perguntas: 5 a 7 acertos de
+10 contra 9 ou 10 do `30B`.
 
-**A bateria vai agrupada por anexo**, não embaralhada: dez perguntas
-compartilham o mesmo anexo, e se o reuso de prefixo funcionar isso é relógio
-de graça. O ganho fica medido na Fase J, comparando com uma rodada
-embaralhada — ou seja, **a Fase J mede o reuso de prefixo usando a própria
-bateria da Fase I como carga**, em vez de um prompt sintético.
+**Critério de decisão**, em perguntas e não em porcentagem:
 
-**Orçamento de relógio:** 31 min (1,7B) + 51 min (30B) + 34 min (gpt-oss, 6
-perguntas) + ~19 min de juiz nos empates = **~2 h 15 min**.
+- diferença de **1 pergunta** → indistinguível com esta bateria; vale o
+  relógio, e o 1,7B fica nas duas rotas;
+- diferença de **2 a 3 perguntas concentradas na rota assíncrona** → o 1,7B
+  fica na síncrona e a assíncrona é do `30B`, que é exatamente o roteamento
+  proposto;
+- **o 1,7B inventa o prazo** (`sin-05` errada) → ele não serve para a rota
+  síncrona de atendimento, qualquer que seja o relógio. Essa pergunta sozinha
+  tem poder de veto, e é por isso que ela está na bateria.
 
-**Previsão registrada.** O 1,7B empata em `resumo`, perde pouco em `conceito`
-e **falha em `codigo`**: Q1 abaixo de 50%, contra >90% do 30B. Em Q5 a
-previsão é mais específica e mais arriscada — **o 1,7B morde a armadilha mais
-que o 30B**, porque modelo pequeno recorre mais à memória quando o anexo não
-responde. Onde esta previsão pode falhar: se o 1,7B passar de 70% em Q1, o
-roteamento por qualidade perde a razão de existir e a Fase K encolhe para um
-motor só.
-
-**Critério de decisão.** Diferença de nota composta dentro de ~10 pontos nas
-três famílias → réplicas do 1,7B viram a recomendação final e fechada.
-Diferença em Q1 acima de 25 pontos → o **Model Routing deixa de ser opcional**.
-E se o 1,7B ficar abaixo de 0,5 de nota composta em duas famílias, entra o
-`Qwen3-4B` de reserva, que custa 2,28× o relógio do 1,7B.
-
-**Custo:** nenhuma instância nova, nenhum download novo.
+**Orçamento:** 30 min 48 s, mais o juiz nos empates. Nenhuma instância nova,
+nenhum download novo.
 
 ---
 
-## Fase J — Prefill: a única alavanca sobre o custo que domina
+## Fase J — Prefill: a alavanca que só a rota assíncrona precisa
 
-**O problema, em um número.** Na pergunta de uma página o prefill é **26 s** no
-melhor caso e **4 min 5 s** no `gpt-oss`. É de 42% a 72% do relógio de cada
-resposta. É o maior custo do projeto e as oito primeiras fases só o mediram.
+**O problema, em dois números.** Na rota síncrona o prefill é **2,4 s** — não é
+problema, é ruído. Na assíncrona é **26 s** no 1,7B e **1 min 12 s** no `30B`:
+de 42% a 70% do relógio de cada item. A divisão em rotas não só manteve a
+pergunta do prefill, **ela a isolou na rota em que importa**.
 
 **Como medir.** O `llama-server` tem reuso de prefixo e salvamento de estado de
 slot (`--cache-reuse`, `--slot-save-path` e afins — **confirmar os nomes no
 `--help` do build b12818 antes de escrever o manifesto**, porque este projeto
-já perdeu uma medição por presumir o comportamento de um parâmetro). Quatro
-corridas, mesmo motor, prompt de uma página:
+já perdeu uma medição por presumir o comportamento de um parâmetro). Três
+corridas na rota assíncrona:
 
-1. **mesmo anexo, mesma pergunta, duas vezes** — teto do ganho;
-2. **mesmo anexo, perguntas diferentes** — o caso do assistente, e é exatamente
-   a bateria da Fase I agrupada por anexo;
-3. **anexo diferente a cada vez** — o caso RAG, e é a bateria embaralhada;
-4. **a bateria inteira agrupada contra embaralhada** — o ganho operacional, em
-   minutos de relógio, não em porcentagem de TTFT.
+1. **o mesmo anexo duas vezes** — teto do ganho;
+2. **a bateria agrupada por anexo** — 3 perguntas sobre `comentarios-rede.md` e
+   2 sobre `email-recebido.md`;
+3. **a bateria embaralhada** — anexo diferente a cada item, que é **o caso de
+   produção**: cada e-mail que chega é um anexo novo.
 
-**Previsão registrada.** No caso 1 o TTFT cai mais de 70%. No caso 2 cai na
-proporção do prefixo comum: o anexo é ~600 dos 650 tokens, então a previsão é
-**queda de 60% a 85% do TTFT** a partir da segunda pergunta do mesmo anexo.
-**No caso 3 o ganho é quase nulo** — cache de prefixo não ajuda quando o
-prefixo é o que muda. No caso 4, a bateria de 30 do 1,7B cai de 31 min para
-**~18 min**, e a do 30B de 51 min para ~27 min.
+**Previsão registrada.** No caso 1 o TTFT cai mais de 70%. No caso 3 **o ganho
+é quase nulo, e o teto é ~8%** — só a instrução é comum entre dois itens
+(~50 tokens de 650), e cache de prefixo não ajuda quando o prefixo é o que
+muda. O caso 2 fica entre os dois e **vale menos do que parece**: o ganho da
+bateria agrupada é artefato da bateria, não da produção.
 
-Ou seja: **o cache resolve o assistente e não resolve o RAG.** Se o caso 3
-melhorar mais de 20%, o mecanismo faz algo que eu não entendi e vale
-investigar antes de publicar.
-
-**Critério de decisão.** Confirmada a previsão, a rota RAG passa a precisar de
-outra coisa: anexo menor (meia página), ou aceitar que RAG aqui é assíncrono —
-manda a pergunta, volta depois. E, confirmado o caso 4, **toda bateria das
-fases seguintes passa a rodar agrupada por anexo**, o que recompra parte do
-orçamento de relógio das Fases K e L.
+Ou seja, a previsão é que **o cache não resolve a rota assíncrona**, e que a
+saída para itens/hora é outra: anexo menor (meia página), ou mais réplicas do
+modelo pequeno. Se o caso 3 melhorar mais de 20%, o mecanismo faz algo que eu
+não entendi e vale investigar antes de publicar.
 
 **Custo:** nenhuma instância nova. ~1 h, aproveitando a carga da Fase I.
 
 ---
 
-## Fase K — Roteamento de duas portas, TP contra PP
+## Fase K — O roteador: por tamanho, e por modo de entrega
 
-O entregável de camada de cima. Junta o roteador, os fluxos n8n versionados e
-a comparação de arquitetura que faltava sob carga realista.
+| rota | decisão do roteador | motor | entrega |
+| :--- | :--- | :--- | :--- |
+| síncrona | prompt curto | 4 réplicas `Qwen3-1.7B` | na mesma requisição, timeout 60 s |
+| assíncrona | prompt de uma página | `Qwen3-30B-A3B` **TP** | fila, `202` + id + posição |
+| assíncrona (rodada B) | a mesma coisa | `Qwen3-30B-A3B` **PP** | a mesma coisa |
 
-| rota | motor | quando | relógio por resposta de 1 página |
-| :--- | :--- | :--- | ---: |
-| `rapida` | 4 réplicas `Qwen3-1.7B` | conceito, resumo curto | 1 min 2 s |
-| `esperta` | `Qwen3-30B-A3B` **TP**, 4 nós | código, pergunta difícil | 1 min 42 s |
-| `esperta` (rodada B) | `Qwen3-30B-A3B` **PP**, 4 nós + coordenador | a mesma coisa, outra arquitetura | 2 min 59 s |
+**Quem decide o quê.** O n8n decide o **modo de entrega**, porque a escolha
+entre esperar e enfileirar tem de acontecer no ponto de entrada, antes de o
+trabalho começar. O LangGraph decide o **motor**, com o `classificar` que já
+existe — e que volta a funcionar agora que há dois tamanhos de prompt.
 
-**O desenho concreto está em
-[`EXPLICANDO-SIMPLES.md`](EXPLICANDO-SIMPLES.md#o-teste-de-verdade-que-falta-o-porteiro-que-escolhe-a-porta)**:
-duas portas, as 30 perguntas da Fase I chegando aos poucos, e a porta esperta
-servida **duas vezes** — uma em TP, outra em PP. Com a conta de máquinas que
-isso revela: **escolher PP para a porta esperta custa metade da porta
-rápida**, porque o PP precisa de uma máquina a mais só para o coordenador (5
-contra 4) e só há 7.
+**A pegadinha de máquinas continua valendo:** o PP precisa de uma máquina só
+para o coordenador (5 contra 4) e só há 7, então **escolher PP para a rota
+assíncrona custa uma réplica da síncrona** — de 3 para 2.
 
-**Uma correção ao plano anterior, achada lendo o código.** O plano dizia que o
-roteador decidiria por "tamanho do prompt e presença de pedido de código". O
-`classificar` do LangGraph hoje é literalmente `len(prompt) < 200` →
-`simples`. **Com a pergunta de uma página fixada por desenho, tamanho carrega
-zero informação**: tudo tem ~2.600 caracteres e tudo seria `complexo`. Então o
-roteador passa a classificar por **tipo de tarefa** — marcadores de pedido de
-código (`escreva`, `manifest`, `yaml`, `kubectl`, `corrija`), presença de
-pedido de resumo, e o resto cai em conceito. Continua sendo regra barata, sem
-inferência: um classificador custaria um terceiro motor.
+**Previsão registrada, e ela virou duas vezes.** Com a bateria de uma página
+só e mistura de 33% para o motor grande, a previsão era **PP**, porque a fila
+do motor grande encheria e a vantagem do PP é dividir a espera entre quem
+está na fila (pior TTFT de 25,2 s contra 58,9 s, medido na Fase D). **Com a
+rota assíncrona, a previsão volta para TP** — e a razão é exata: *a rota
+assíncrona não tem ninguém esperando, então o pior TTFT deixa de ser
+indicador*. Sobra vazão, e em vazão o TP mede 3,75 contra 3,41 tok/s do PP com
+4 slots. **O async apagou a única métrica que o PP ganhava.**
 
-E o erro de roteamento passa a ser um problema de **três classes**, não duas,
-medido contra o campo `familia` das 30 perguntas — que já existe no
-`perguntas.json` justamente para servir de gabarito aqui.
+Isto é o achado mais limpo desta revisão: a escolha de engine não mudou por
+causa da engine, mudou por causa do **formato do produto**. Se o resultado
+contradisser, o que está errado é esse raciocínio, e vale mais que a medição.
+
+**O outro risco não é latência, é o roteador errar.** A camada acrescenta
+menos de 100 ms (V5), desprezível. Erro de roteamento se mede contra o campo
+`rota` das 10 perguntas, que existe no `perguntas.json` para servir de
+gabarito aqui. Acima de 2 erros em 10 o roteamento piora a experiência em vez
+de melhorar, e fica um motor só.
 
 **Os fluxos n8n saem como JSON no repositório**, em `faseK/fluxos/*.json`,
-importados por `n8n import:workflow --separate --input=...`: foi decisão
-explícita não documentar passo a passo de UI, que não se versiona nem se
-revisa.
-
-**Previsão registrada.** A camada acrescenta menos de 100 ms (V5),
-desprezível contra dezenas de segundos de inferência — **então o risco não é
-latência, é o roteador decidir errado**. E, entre as rodadas: **o TP ganha, por
-pouco.** Com 10 das 30 perguntas (uma em três) indo para a porta esperta, a
-fila dela quase nunca tem mais de uma pessoa, e a única vantagem do PP —
-dividir a espera entre quem está na fila — não serve sem fila. A virada
-prevista é **acima de ~40% de perguntas difíceis**, onde o PP passa a ganhar
-por ser justo e não por ser rápido: pior TTFT de 25,2 s contra 58,9 s, já
-medido na Fase D.
-
-**A margem encolheu por causa da pergunta de uma página, e isso fica dito
-antes:** a mistura das famílias da Fase I manda **33%** para a porta esperta, e
-a virada prevista é em 40%. Com a bateria antiga, de 80% curtas, a previsão era
-confortável; agora é aposta. Se o PP ganhar, a explicação não muda — a
-fronteira estava mais perto do que parecia, e o número que a localiza passa a
-ser o resultado mais útil da fase.
-
-**Critério de decisão.** Erro de roteamento acima de 20% → o roteamento piora
-a experiência em vez de melhorar, e fica um motor só, escolhido pela Fase I.
+exportados da instância que rodou — fluxo escrito à mão não é verificável.
 
 **Custo:** nenhuma instância nova. ~3 h.
 
 ---
 
-## Fase L — Uma turma de verdade: 30 perguntas de uma página ao mesmo tempo
+## Fase L — Uma turma de verdade, agora com duas respostas
 
-**O que falta saber.** A Fase G mediu até 8 simultâneas **com prompt curto** e
-a curva já virou: 23,48 tok/s com 4, 19,89 com 8. Uma turma tem 30 — e agora
-cada uma traz uma página de anexo, que é prefill de 26 s antes de qualquer
-token.
+A Fase G mediu até 8 simultâneas com prompt curto: 23,48 tok/s com 4, 19,89
+com 8. Uma turma tem 30. **A divisão em rotas transforma esta fase em dois
+experimentos com respostas diferentes.**
 
-**Como medir.** `NIVEIS='16 30' sh concorrencia.sh` com prompt de uma página,
-sobre as 4 réplicas, e depois com 6 réplicas (os seis workers, aproveitando que
-o node6 já existe desde a Fase H). O n8n não gera essa carga — ele coleta o
-resultado e mostra.
+### (a) 30 perguntas de chatbot ao mesmo tempo — rota síncrona
 
-**Previsão registrada**, e é a mais dura do plano:
+| réplicas | último aluno | pior espera | dentro do SLA de 30 s? |
+| ---: | ---: | ---: | :--- |
+| 4 | 1 min 57 s | 1 min 44 s | **não** |
+| 6 | 1 min 18 s | 1 min 5 s | **não** |
 
-| | 4 réplicas | 6 réplicas |
+**Previsão registrada:** o SLA de p95 ≤ 30 s **não é atingível com 30
+simultâneas** em nenhuma configuração que cabe nesta conta. Com 15,6 s por
+resposta e atendimento serial por réplica, caber no SLA exige no máximo ~2
+pessoas na fila de cada réplica — ou seja, **o chatbot atende de 8 a 11 alunos
+simultâneos dentro do SLA, não 30**. Acima disso a resposta honesta não é "mais
+slots", é turno, fila com aviso, ou mais nós.
+
+Repare que isso é **muito melhor** do que o desenho anterior previa: com a
+pergunta de uma página na rota síncrona, o pior caso era 7 min 10 s. Trocar o
+cenário síncrono para pergunta curta não melhorou a infraestrutura — melhorou
+a pergunta.
+
+### (b) 30 e-mails de uma página chegando juntos — rota assíncrona
+
+| motor | a fila drena em | itens/hora |
 | :--- | ---: | ---: |
-| último aluno termina em | **7 min 46 s** | 5 min 11 s |
-| pior TTFT | **7 min 10 s** | 4 min 34 s |
-| vazão agregada | **~9,7 tok/s** | ~14,5 tok/s |
+| 2 réplicas `Qwen3-1.7B` | **15 min 33 s** | 115,7 |
+| `Qwen3-30B-A3B` TP | **51 min 17 s** | 35,1 |
+| `gpt-oss-120b` PP | 2 h 49 min | 10,6 |
 
-O número que importa nessa tabela: **a vazão cai de 23,48 para ~9,7 tok/s só
-por trocar a pergunta curta pela de uma página.** Não é concorrência, é
-prefill — ele come 42% de cada slot. Em outras palavras, **30 alunos com uma
-página cada não cabem**, e a saída é turno, fila com aviso de posição, ou mais
-nós. Se a Fase J confirmar o reuso de prefixo e a turma toda usar o **mesmo
-anexo** — que é o caso de uma aula de verdade —, a previsão muda para ~17 tok/s
-e 4 min 30 s, e essa é a diferença entre caber e não caber.
+**Previsão registrada:** a fila **drena** nos três casos, e esse é o ponto —
+30 itens de uma página eram "não cabem" no desenho síncrono e são "cabem,
+em 51 minutos" no assíncrono. O que se mede aqui é V9: a fila drena se a taxa
+de chegada ficar abaixo da taxa de serviço, e **35 itens/hora é o teto do
+motor esperto**. Uma turma de 30 que envia um e-mail cada, uma vez por aula,
+caberia; 30 pessoas enviando a cada 20 minutos (90/hora), não.
 
-**Critério de decisão.** Pior TTFT acima de 60 s → a interface precisa de fila
-explícita com posição visível: um aluno que espera sem saber que está numa fila
-conclui que o sistema travou. A previsão é de 7 minutos, ou seja, **o requisito
-está praticamente dado**; a medição existe para dizer de quanto é o aviso.
+**Critério de decisão.** Se a fila não drenar, o número que sai da fase é a
+taxa máxima de chegada suportada — que é o requisito de produto mais útil que
+esta infraestrutura pode produzir.
 
-**Custo:** nenhuma instância nova. ~1 h.
+**Custo:** nenhuma instância nova. ~2 h, as duas partes.
 
 ---
 
-## Fase M — FinOps: custo por resposta de uma página
-
-É a **linha obrigatória** do plano original, e a única que compara esta
-arquitetura com a alternativa óbvia.
+## Fase M — FinOps: custo por item e por 1M tokens
 
 **Metade já está pronta e não precisa de preço.** Custo é proporcional a
-**nós × relógio**, e como tudo é `r5.large`, a razão entre as rotas sai da
-tabela de orçamento: a porta esperta custa **1,65×** a rápida por resposta, e o
-`gpt-oss-120b` custa **9,53×**. Isso é imune a erro de preço e a mudança de
-tabela da AWS.
+**nós × relógio**, e como tudo é `r5.large`, as razões saem da tabela da
+decisão 1: por item de triagem, `30B` TP custa **6,59×** o `Qwen3-1.7B` e o
+`gpt-oss-120b` custa **38,1×**. Imune a erro de preço e a mudança de tabela.
 
-**A outra metade precisa do preço**, e ele tem de vir da **calculadora da
-AWS**, porque `pricing:GetProducts` é negada pela policy do lab — então entra
-no repositório como `faseM/precos.json` com a data da consulta, não como número
-solto no texto. Duas contas:
+**A outra metade precisa do preço**, que tem de vir da **calculadora da AWS**
+— `pricing:GetProducts` é negada pela policy do lab —, e entra como
+`faseM/precos.json` com a data da consulta, não como número solto no texto:
 
 ```
-custo por 1M tokens  = (nós × preço/hora) ÷ (tok/s × 3600) × 1.000.000
-custo por resposta   = nós × preço/hora × (relógio em s ÷ 3600)
+custo por 1M tokens = (nós × preço/hora) ÷ (tok/s × 3600) × 1.000.000
+custo por item      = nós × preço/hora × (relógio em s ÷ 3600)
+custo por 1k itens  = o anterior × 1000       <- a frase que decide
 ```
 
-A segunda é a que serve para decidir: "uma resposta de uma página custa X" é
-uma frase que um coordenador de curso entende, e "1M tokens" não é.
+"Triar mil e-mails custa X" é uma frase que um coordenador de curso entende, e
+"1M tokens" não é.
 
 **Previsão registrada.** O cluster de CPU **perde de longe** por token para uma
-`g6f.large`: a GPU fracionada deve entregar uma ordem de grandeza mais de
-tok/s pelo preço de uma instância, contra quatro a sete das nossas. A
-justificativa do cluster nunca foi custo por token — é **alcance** (o
-`gpt-oss-120b` não roda na `g6f.large`: 59 GiB não cabem em 1/8 de uma L4) e é
-o fato de que esta conta **não tem GPU disponível hoje**.
-
+`g6f.large`. A justificativa nunca foi custo por token — é **alcance** (59 GiB
+não cabem em 1/8 de uma L4) e é o fato de que esta conta **não tem GPU hoje**.
 Dizer isso antes de medir é o ponto: se a medição mostrasse o contrário, o
 resultado seria suspeito, não comemorado.
 
-**Custo:** nada para a parte de CPU. A linha da GPU precisa de **uma instância
-livre** — hoje não há — e segue a recomendação de rodar fora do k8s, via SSH
-com a DLAMI `ami-08cd9f6cf45ce3c86`, porque é baseline de nó único e evita
-device plugin. Fica **bloqueada por orçamento de instâncias**, não por
-dificuldade técnica.
+**Custo:** nada para a parte de CPU. A linha de GPU fica **bloqueada por
+orçamento de instâncias**, não por dificuldade técnica.
 
 ---
 
-## Fase N — Caos: derrubar um rank no meio da bateria
+## Fase N — Caos: derrubar um rank com a fila cheia
 
 A última, porque é a que pode quebrar o cluster e não deve rodar antes de os
 números estarem publicados.
 
-**Como medir.** Com o `gpt-oss-120b` carregado nos seis ranks e **a bateria do
-n8n rodando**, `kubectl delete pod rank3`. O `jsonl` passa a ser a testemunha:
-mostra exatamente em qual pergunta a falha entrou, quais respostas saíram
-truncadas e quais nunca voltaram — que é algo que `medir.sh` em log de texto
-não dava.
+**Como medir.** Com o `gpt-oss-120b` carregado nos seis ranks e **a fila
+assíncrona com 10 itens pendentes**, `kubectl delete pod rank3`. O arquivo por
+tarefa passa a ser a testemunha: mostra em qual item a falha entrou, quais
+saíram truncados e quais nunca voltaram.
 
 **Previsão registrada.** O `llama.cpp` RPC estabelece as conexões com os ranks
-**no carregamento** e não tem re-sharding. Então: a requisição em curso morre;
-o coordenador **não** se recupera sozinho nem quando o rank volta; é preciso
-reiniciar o `motor` também, e o custo real da falha é o reload de 59 GiB.
+**no carregamento** e não tem re-sharding. Então: o item em curso morre; o
+coordenador **não** se recupera sozinho nem quando o rank volta; é preciso
+reiniciar o `motor`, e o custo real da falha é o reload de 59 GiB.
 
-**E uma previsão nova, que só existe porque o n8n entrou:** sem readinessProbe
-que detecte rank morto, o Service continua roteando e **o nó HTTP do n8n fica
-pendurado até `EXECUTIONS_TIMEOUT`, 3.600 s**. Cada pergunta depois da falha
-custaria uma hora de relógio. Então a bateria roda com timeout próprio de
-**600 s** no nó HTTP (o pior caso medido do `gpt-oss` em uma página é 5 min
-38 s, com margem), para que a falha **falhe rápido e fique registrada** em vez
-de travar a bateria.
+**E a previsão que só existe por causa das rotas:** a rota assíncrona
+**sobrevive melhor**, e de graça. A tarefa pendente continua pendente no
+disco, e quando o motor volta a fila a consome — enquanto na rota síncrona a
+requisição simplesmente falha na cara de quem esperava. Se isso se confirmar,
+é um argumento de resiliência que não custou nada: **enfileirar é tolerância a
+falhas, não só gestão de espera**.
 
 **Critério de decisão.** Confirmada a previsão, o manifesto do coordenador
 precisa de um `readinessProbe` que detecte rank morto, para o Service parar de
 mandar tráfego a um motor que não pode responder — hoje o `failureThreshold`
-de 240 existe para tolerar o carregamento e, de quebra, tolera também o
-defeito.
+de 240 existe para tolerar o carregamento e, de quebra, tolera o defeito.
 
 **Custo:** nenhuma instância nova. ~1 h, mais o reload.
 
@@ -460,34 +443,32 @@ defeito.
 ## Ordem, e por quê
 
 ```
-I  qualidade (bateria agrupada) ──┬──> K  roteamento TP x PP ──> L  turma de 30
-                                  │
-J  prefill (mede a bateria de I) ─┘     M  FinOps (GPU bloqueada)   N  caos
+I  qualidade (10 perguntas) ──┬──> K  roteador + TP x PP ──> L  (a) sincrona 30
+                              │                              (b) assincrona 30
+J  prefill (na carga de I) ───┘     M  FinOps (GPU bloqueada)    N  caos
 ```
 
-1. **I primeiro**, porque decide o motor e nada abaixo faz sentido sem isso.
+1. **I primeiro**, porque decide o motor de cada rota.
 2. **J em cima da carga de I**, não em paralelo: a bateria agrupada por anexo
-   **é** o experimento de reuso de prefixo. Uma rodada embaralhada a mais
-   fecha a comparação.
-3. **K depois de I e J**, porque precisa saber quais são os dois motores e
-   quanto o cache recompra do relógio.
+   **é** o experimento de reuso de prefixo, e a embaralhada é o caso real.
+3. **K depois de I e J**, porque precisa dos dois motores escolhidos.
 4. **L depois de K**, porque carga de turma se mede no caminho real
    (n8n → LangGraph → motor), não direto no motor.
-5. **M e N por último**, independentes entre si. Metade de M já está fechada
-   pela razão nós × relógio; a parte de GPU está bloqueada por instância.
+5. **M e N por último**, independentes entre si.
 
 ## O que este plano deliberadamente NÃO inclui
 
 - **Prompt de 3 e 12 páginas.** Medidos, publicados, encerrados: 2 min 26 s e
-  24 min 9 s. Não são lentidão a otimizar, são caso de uso fora do alcance
-  desta infraestrutura, e repetir a medição não muda a conclusão.
-- **`Llama 3.3 70B`.** A régua prevê ~0,17 tok/s: uma resposta de 100 tokens
-  levaria 10 minutos. Vale como controle negativo deliberado — caber na RAM não
-  é o mesmo que ser utilizável — e o número previsto já faz esse papel sem
-  gastar 40 GB de download e uma sessão de lab.
-- **Multimodal.** O `gemma-4-12B` tem um `mmproj` que não foi baixado, e o
-  modelo saiu das fases seguintes por desempenho.
-- **Fine-tuning ou quantização própria.** O projeto mede o que já existe
-  publicado; treinar em 2 vCPU não é uma pergunta interessante, é uma espera.
+  24 min 9 s. Uma página é o tamanho que a rota assíncrona comporta; três
+  páginas por item derrubam itens/hora para 25 e doze páginas para 2,5.
+- **Geração de código.** Saiu com as famílias de assunto: nenhuma das duas
+  rotas de produto pede manifesto de Kubernetes. O mecanismo de `dry_run`
+  continua implementado e testado no `avaliar.py`, para quando voltar.
+- **`Llama 3.3 70B`.** A régua prevê ~0,17 tok/s: controle negativo
+  deliberado, e o número previsto já faz esse papel sem gastar 40 GB.
+- **Multimodal.** O `mmproj` do `gemma-4-12B` não foi baixado, e o modelo saiu
+  por desempenho.
+- **Fine-tuning ou quantização própria.** Treinar em 2 vCPU não é uma pergunta
+  interessante, é uma espera.
 - **EKS.** Decidido e não se reabre: rendeu 40 commits de atrito não mergeados
   neste mesmo ambiente. `kubeadm` sobre EC2 fica.

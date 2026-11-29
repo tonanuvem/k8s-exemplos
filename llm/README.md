@@ -12,8 +12,8 @@ aqui ficam os manifestos, os scripts de medição e os resultados.
 | | |
 | :--- | :--- |
 | **O plano e o raciocínio completo** | [`DESCRICAO.md`](DESCRICAO.md) — 1.600 linhas, ordem cronológica, com as correções no lugar onde o erro foi publicado |
-| **O que vem agora** | [`PLANO.md`](PLANO.md) — fases I a N: pergunta de **uma página**, só os modelos que ganharam algum cenário, indicadores de velocidade e de qualidade definidos, previsões registradas antes de medir |
-| **Quem conduz as baterias** | [`n8n/README.md`](n8n/README.md) — o n8n dispara, grava a resposta inteira e mostra o progresso |
+| **O que vem agora** | [`PLANO.md`](PLANO.md) — fases I a N em **duas rotas de produto**: síncrona (chatbot, pergunta curta) e assíncrona (triagem de comentário ou e-mail de uma página), com 9 indicadores de velocidade e 7 de qualidade, e as previsões registradas antes de medir |
+| **Quem conduz as baterias** | [`n8n/README.md`](n8n/README.md) — o n8n dispara, grava a resposta inteira e é quem implementa a diferença entre esperar e enfileirar |
 | **Os limites da conta, validados** | [`AWSACADEMY-RESTRICOES.md`](AWSACADEMY-RESTRICOES.md) |
 | **A fila que executa as medições** | [`fila/README.md`](fila/README.md) |
 | **Tudo isso sem jargão** | [`EXPLICANDO-SIMPLES.md`](EXPLICANDO-SIMPLES.md) — para explicar a quem tem 10 anos, ou pressa |
@@ -117,8 +117,8 @@ três cenários e o que ela **não** diz, está em
 | [F](faseF/README.md) | o degrau de baixo: 4B e 1,7B em 1 nó | ok |
 | [G](faseG/README.md) | réplicas, uma por nó | ok |
 | [H](faseH/README.md) | `gpt-oss-120b` em 6 ranks | ok |
-| [I](faseI/README.md) | qualidade: 30 perguntas fixas de uma página, 7 indicadores de velocidade e 6 de qualidade | instrumento pronto e testado, **nada medido** |
-| [J a N](PLANO.md) | prefill, roteamento TP × PP, turma de 30, FinOps, caos | **a fazer** |
+| [I](faseI/README.md) | qualidade nas duas rotas: 10 perguntas fixas, 5 por rota | instrumento pronto e testado, **nada medido** |
+| [J a N](PLANO.md) | prefill, roteador + TP × PP, turma de 30, FinOps, caos | **a fazer** |
 
 ## Como medir
 

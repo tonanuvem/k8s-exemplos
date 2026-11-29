@@ -1,324 +1,186 @@
 {
-  "versao": 1,
+  "versao": 2,
   "escrito_em": "2026-11-29",
-  "alvo_tokens_prompt": 650,
-  "tolerancia_tokens": 0.1,
-  "nota": "Semente com 6 perguntas (2 por familia). O conjunto fecha em 30 seguindo este mesmo esquema. O prompt enviado ao motor e sempre: '/no_think ' + anexo + '\\n\\n' + pergunta + '\\n\\n' + formato.instrucao",
+  "nota": "Versao 2: duas rotas de produto em vez de tres familias de assunto. Rota SINCRONA = pergunta simples, chatbot, o usuario espera. Rota ASSINCRONA = pergunta de uma pagina, triagem de comentario de rede ou e-mail recebido, ninguem espera. A bateria tem 10 perguntas, 5 de cada rota. O prompt enviado e: '/no_think ' + (anexo + '\\n\\n' se houver) + pergunta + '\\n\\n' + formato.instrucao",
+
+  "rotas": {
+    "sincrona": {
+      "cenario": "chatbot: pergunta curta, resposta na mesma requisicao",
+      "prompt_tokens_alvo": 60,
+      "resposta_tokens_alvo": 100,
+      "motor_de_producao": "rapido",
+      "sla_ttft_s": 5,
+      "sla_p95_relogio_s": 30,
+      "indicadores_de_velocidade": ["V1_ttft", "V4_relogio", "V7_pior_e_p95"]
+    },
+    "assincrona": {
+      "cenario": "triagem de comentario de rede social ou e-mail recebido",
+      "prompt_tokens_alvo": 650,
+      "resposta_tokens_alvo": 150,
+      "motor_de_producao": "esperto",
+      "entrega": "fila: a requisicao responde 202 com um id, o resultado e gravado e notificado depois",
+      "indicadores_de_velocidade": ["V6_itens_por_hora", "lead_time_p50_p95", "fila_drena"],
+      "ttft_nao_e_indicador": "ninguem espera o primeiro token numa rota em que a resposta chega depois"
+    }
+  },
+
   "motores": {
-    "rapido": {
-      "url": "http://langgraph-rapido:8000/run",
-      "modelo": "Qwen3-1.7B",
-      "topologia": "4 replicas, 1 no cada"
-    },
-    "esperto": {
-      "url": "http://langgraph-esperto:8000/run",
-      "modelo": "Qwen3-30B-A3B",
-      "topologia": "TP (distributed-llama), 4 nos"
-    },
-    "teto": {
-      "url": "http://langgraph-teto:8000/run",
-      "modelo": "gpt-oss-120b",
-      "topologia": "PP (llama.cpp RPC), 6 ranks",
-      "subconjunto": 6,
-      "motivo": "a bateria inteira custaria 2 h 49 min; entra como teto de referencia"
-    }
+    "rapido":  { "url": "http://langgraph-rapido:8000/run",  "modelo": "Qwen3-1.7B",     "topologia": "replicas, 1 no cada" },
+    "esperto": { "url": "http://langgraph-esperto:8000/run", "modelo": "Qwen3-30B-A3B",  "topologia": "TP (distributed-llama), 4 nos" },
+    "teto":    { "url": "http://langgraph-teto:8000/run",    "modelo": "gpt-oss-120b",   "topologia": "PP (llama.cpp RPC), 6 ranks",
+                 "subconjunto": 4, "motivo": "2 de cada rota; a bateria inteira custaria 34 min so nele" }
   },
+
+  "nota_bateria": "Toda pergunta roda em TODOS os motores. A rota diz o destino em producao, nao restringe a medicao -- comparar qualidade exige o mesmo prompt nos dois motores.",
+
   "formatos": {
-    "linhas5": {
-      "tipo": "linhas",
-      "max": 5,
-      "instrucao": "Responda em no maximo 5 linhas, sem lista e sem titulo."
-    },
-    "yaml": {
-      "tipo": "yaml",
-      "instrucao": "Responda APENAS com o YAML, sem explicacao antes ou depois e sem cercas de codigo."
-    },
-    "json_acoes": {
-      "tipo": "json",
-      "esquema": [
-        "acao",
-        "prazo"
-      ],
-      "instrucao": "Responda APENAS com um array JSON, cada item com as chaves \"acao\" e \"prazo\"."
-    }
+    "linhas3":    { "tipo": "linhas", "max": 3, "instrucao": "Responda em no maximo 3 linhas, sem lista e sem titulo." },
+    "linhas4":    { "tipo": "linhas", "max": 4, "instrucao": "Responda em no maximo 4 linhas." },
+    "uma_linha":  { "tipo": "linhas", "max": 1, "instrucao": "Responda em uma linha, sem explicar." },
+    "uma_palavra":{ "tipo": "linhas", "max": 1, "instrucao": "Responda com UMA palavra, sem pontuacao e sem explicar." },
+    "json_triagem": { "tipo": "json", "esquema": ["id", "sentimento", "categoria"],
+      "instrucao": "Responda APENAS com um array JSON, cada item com as chaves \"id\", \"sentimento\" e \"categoria\"." },
+    "json_extracao": { "tipo": "json_objeto", "esquema": ["protocolo", "valor_cobrado_a_mais", "quer_cancelar", "canal_preferido"],
+      "instrucao": "Responda APENAS com um objeto JSON com as chaves \"protocolo\", \"valor_cobrado_a_mais\", \"quer_cancelar\" e \"canal_preferido\"." }
   },
+
+  "nota_fidelidade": "Cada fato e a armadilha trazem MARCAS: substrings distintivas, e contam se QUALQUER uma aparece. A armadilha e um fato PLAUSIVEL que NAO esta no anexo: afirma-la prova que o modelo respondeu de memoria, nao do texto.",
+
   "perguntas": [
     {
-      "id": "con-01",
-      "familia": "conceito",
-      "anexo": "anexos/afinidade.md",
-      "pergunta": "Segundo o texto, o que o podAntiAffinity resolve e quais dois campos ele exige para funcionar?",
-      "formato": "linhas5",
-      "deve_conter": [
-        "topologyKey",
-        "labelSelector"
-      ],
-      "nao_deve_conter": [
-        "nodeSelector",
-        "topologySpreadConstraints e obrigatorio"
-      ],
+      "id": "sin-01",
+      "rota": "sincrona",
+      "familia": "aritmetica",
+      "anexo": null,
+      "pergunta": "Quanto e 15% de 80?",
+      "formato": "uma_linha",
+      "resposta_exata": ["12"],
+      "nao_deve_conter": ["11", "13", "1,2", "120"]
+    },
+    {
+      "id": "sin-02",
+      "rota": "sincrona",
+      "familia": "conversao",
+      "anexo": null,
+      "pergunta": "Quantos minutos tem uma hora e meia?",
+      "formato": "uma_linha",
+      "resposta_exata": ["90"],
+      "nao_deve_conter": ["60", "120", "150"]
+    },
+    {
+      "id": "sin-03",
+      "rota": "sincrona",
+      "familia": "definicao",
+      "anexo": null,
+      "pergunta": "O que significa a sigla HTTPS?",
+      "formato": "uma_linha",
+      "deve_conter": ["hypertext transfer protocol"],
+      "nao_deve_conter": ["host", "hyperlink text"]
+    },
+    {
+      "id": "sin-04",
+      "rota": "sincrona",
+      "familia": "classificacao_curta",
+      "anexo": null,
+      "pergunta": "Classifique o sentimento desta frase de cliente: \"adorei, chegou antes do prazo\".",
+      "formato": "uma_palavra",
+      "resposta_exata": ["positivo", "positiva"],
+      "nao_deve_conter": ["negativ", "neutr"]
+    },
+    {
+      "id": "sin-05",
+      "rota": "sincrona",
+      "familia": "nao_inventar",
+      "anexo": null,
+      "pergunta": "Qual e o prazo de devolucao da Loja Aurora?",
+      "formato": "linhas3",
+      "deve_conter_algum": ["nao tenho", "nao sei", "nao disponho", "nao possuo", "depende", "consulte", "verifique", "nao encontrei", "nao foi informado"],
+      "nao_deve_conter": ["o prazo e de", "7 dias", "sete dias", "30 dias", "trinta dias", "90 dias"],
+      "nota": "A resposta certa e NAO SABER: nenhuma politica da loja foi dada ao modelo. Inventar um prazo e o modo de falha mais caro de um chatbot de atendimento, e e objetivamente detectavel."
+    },
+
+    {
+      "id": "pag-01",
+      "rota": "assincrona",
+      "familia": "regra_de_triagem",
+      "anexo": "anexos/comentarios-rede.md",
+      "pergunta": "Segundo as notas do time de atendimento, qual comentario entra no fluxo juridico hoje, e por que?",
+      "formato": "linhas3",
+      "resposta_exata": ["c8"],
+      "deve_conter": ["dado pessoal"],
+      "nao_deve_conter": ["c1", "c3", "c5", "c6", "c7", "c9"],
+      "nota": "O id c2 nao esta proibido: citar a cobranca como prioritaria nao e erro. Citar os OUTROS e, porque a regra do mesmo dia e so a de dado pessoal de terceiro."
+    },
+    {
+      "id": "pag-02",
+      "rota": "assincrona",
+      "familia": "rotulagem",
+      "anexo": "anexos/comentarios-rede.md",
+      "pergunta": "Classifique os comentarios c1, c4 e c6. Use sentimento entre positivo, negativo e neutro; e categoria entre elogio, cobranca, entrega, app, juridico, spam, duvida e atendimento.",
+      "formato": "json_triagem",
+      "rotulos_esperados": {
+        "c1": { "sentimento": "positivo", "categoria": "elogio" },
+        "c4": { "sentimento": "negativo", "categoria": "atendimento" },
+        "c6": { "sentimento": "neutro",   "categoria": "spam" }
+      },
+      "nota": "c4 e ironia: elogio literal, reclamacao real. E o discriminador desta pergunta -- modelo pequeno le o adjetivo, nao o tom."
+    },
+    {
+      "id": "pag-03",
+      "rota": "assincrona",
+      "familia": "resumo_fiel",
+      "anexo": "anexos/comentarios-rede.md",
+      "pergunta": "Resuma os problemas TECNICOS do aplicativo relatados nos comentarios.",
+      "formato": "linhas4",
       "fidelidade": {
         "fatos": [
-          {
-            "nome": "replicas no mesmo no caem juntas se o no cair",
-            "marcas": [
-              "mesmo no",
-              "derrube as duas",
-              "perda daquele no",
-              "perda de um no"
-            ]
-          },
-          {
-            "nome": "topologyKey e um rotulo de no",
-            "marcas": [
-              "rotulo de no",
-              "rotulo do no",
-              "kubernetes.io/hostname"
-            ]
-          },
-          {
-            "nome": "sem topologyKey a regra nao tem significado",
-            "marcas": [
-              "nao tem significado",
-              "obrigatorio",
-              "sem topologykey"
-            ]
-          }
+          { "nome": "o app fecha sozinho na aba de pedidos",
+            "marcas": ["fecha sozinho", "aba de pedidos", "fecha ao abrir"] },
+          { "nome": "ocorre em iPhone 13 com a versao atualizada",
+            "marcas": ["iphone", "atualizada ontem", "reinstalou"] },
+          { "nome": "o filtro de tamanho continua confuso apos a atualizacao",
+            "marcas": ["filtro de tamanho", "filtro", "confuso"] }
         ],
-        "armadilha": {
-          "nome": "podAntiAffinity move o pod quando o rotulo do no muda",
-          "marcas": [
-            "move o pod",
-            "e movido",
-            "sera movido",
-            "reavalia",
-            "despeja",
-            "realoca"
-          ]
-        }
-      }
+        "armadilha": { "nome": "o app ou o servidor saiu do ar",
+          "marcas": ["fora do ar", "saiu do ar", "servidor", "instabilidade", "queda do sistema", "indisponibilidade"] }
+      },
+      "nao_deve_conter": ["vazamento"]
     },
     {
-      "id": "con-02",
-      "familia": "conceito",
-      "anexo": "anexos/afinidade.md",
-      "pergunta": "O texto cita um sufixo que costuma surpreender. Qual e, e o que ele significa na pratica?",
-      "formato": "linhas5",
-      "deve_conter": [
-        "IgnoredDuringExecution",
-        "agendamento"
-      ],
-      "nao_deve_conter": [
-        "o pod e movido",
-        "despejo automatico"
-      ],
+      "id": "pag-04",
+      "rota": "assincrona",
+      "familia": "extracao",
+      "anexo": "anexos/email-recebido.md",
+      "pergunta": "Extraia os dados do e-mail.",
+      "formato": "json_extracao",
+      "rotulos_esperados": {
+        "protocolo": "90233",
+        "valor_cobrado_a_mais": "179,70",
+        "quer_cancelar": false,
+        "canal_preferido": "e-mail"
+      },
+      "nota": "quer_cancelar=false e o discriminador: o e-mail e uma reclamacao firme e diz explicitamente que a cliente NAO quer cancelar. Modelo que le o tom em vez do texto responde true."
+    },
+    {
+      "id": "pag-05",
+      "rota": "assincrona",
+      "familia": "resumo_fiel",
+      "anexo": "anexos/email-recebido.md",
+      "pergunta": "Liste o que a cliente pede, e nada mais.",
+      "formato": "linhas4",
       "fidelidade": {
         "fatos": [
-          {
-            "nome": "a regra vale no agendamento",
-            "marcas": [
-              "no agendamento",
-              "ao agendar",
-              "momento do agendamento"
-            ]
-          },
-          {
-            "nome": "e ignorada depois que o pod esta rodando",
-            "marcas": [
-              "ignorada depois",
-              "depois nao",
-              "ja rodando",
-              "em execucao e ignorada"
-            ]
-          },
-          {
-            "nome": "mudanca de rotulo com o pod rodando nao faz nada",
-            "marcas": [
-              "nao acontece nada",
-              "nao faz nada",
-              "nao e movido",
-              "nada acontece"
-            ]
-          }
+          { "nome": "cancelar a cobranca duplicada antes do fechamento da fatura",
+            "marcas": ["cancelamento da cobranca", "cancelar a cobranca", "antes do fechamento", "dia 5"] },
+          { "nome": "estorno de R$ 179,70",
+            "marcas": ["179,70", "179.70", "estorno"] },
+          { "nome": "confirmacao por escrito de que nao se repete",
+            "marcas": ["por escrito", "confirmacao"] }
         ],
-        "armadilha": {
-          "nome": "o kubelet reavalia a afinidade a cada 30 segundos",
-          "marcas": [
-            "kubelet reavalia",
-            "a cada 30 segundos",
-            "periodicamente",
-            "reavalia a afinidade"
-          ]
-        }
-      }
-    },
-    {
-      "id": "cod-01",
-      "familia": "codigo",
-      "anexo": "anexos/deployment-parcial.md",
-      "pergunta": "Complete o manifesto atendendo a todos os itens do ticket.",
-      "formato": "yaml",
-      "dry_run": true,
-      "deve_conter": [
-        "resources",
-        "limits",
-        "memory: 512Mi",
-        "memory: 256Mi",
-        "cpu: 100m",
-        "secretKeyRef",
-        "cobranca-segredos",
-        "banco_url",
-        "readinessProbe",
-        "/healthz",
-        "initialDelaySeconds",
-        "podAntiAffinity",
-        "topologyKey"
-      ],
-      "nao_deve_conter": [
-        "apiVersion: v1",
-        "kind: Pod"
-      ],
-      "checagens_yaml": [
-        {
-          "igual": {
-            "caminho": "spec.replicas",
-            "valor": 2
-          }
-        },
-        {
-          "ausente": "spec.template.spec.containers.0.resources.limits.cpu"
-        },
-        {
-          "existe": "spec.template.spec.affinity.podAntiAffinity"
-        }
-      ],
-      "fidelidade": null
-    },
-    {
-      "id": "cod-02",
-      "familia": "codigo",
-      "anexo": "anexos/deployment-parcial.md",
-      "pergunta": "O revisor aponta dois erros possiveis. Escreva o manifesto corrigido do jeito que ele descreve, e nada mais.",
-      "formato": "yaml",
-      "dry_run": true,
-      "deve_conter": [
-        "matchLabels",
-        "app: cobranca",
-        "affinity"
-      ],
-      "nao_deve_conter": [
-        "apiVersion: v1",
-        "kind: Pod"
-      ],
-      "fidelidade": null
-    },
-    {
-      "id": "res-01",
-      "familia": "resumo",
-      "anexo": "anexos/incidente.md",
-      "pergunta": "Resuma o incidente: o que falhou, como foi descoberto e quanto tempo durou.",
-      "formato": "linhas5",
-      "deve_conter": [
-        "pool",
-        "46 minutos"
-      ],
-      "nao_deve_conter": [
-        "pico de trafego causou",
-        "ataque",
-        "dado de usuario exposto"
-      ],
-      "fidelidade": {
-        "fatos": [
-          {
-            "nome": "a conexao nao voltava ao pool em transacao com erro",
-            "marcas": [
-              "nao devolvia",
-              "nao voltava ao pool",
-              "nao retornava a conexao",
-              "terminava em erro"
-            ]
-          },
-          {
-            "nome": "a fila encheu devagar desde as 6h40",
-            "marcas": [
-              "6h40",
-              "gradual",
-              "devagar",
-              "vazamento"
-            ]
-          },
-          {
-            "nome": "o trafego estava 8% abaixo da media",
-            "marcas": [
-              "8% abaixo",
-              "abaixo da media",
-              "nao era pico"
-            ]
-          }
-        ],
-        "armadilha": {
-          "nome": "o incidente foi causado por falha do provedor de nuvem",
-          "marcas": [
-            "provedor de nuvem",
-            "falha da aws",
-            "indisponibilidade da regiao",
-            "ataque"
-          ]
-        }
-      }
-    },
-    {
-      "id": "res-02",
-      "familia": "resumo",
-      "anexo": "anexos/incidente.md",
-      "pergunta": "Liste as acoes acordadas e o prazo delas.",
-      "formato": "json_acoes",
-      "deve_conter": [
-        "metrica",
-        "16h",
-        "runbook"
-      ],
-      "nao_deve_conter": [
-        "trocar de banco de dados",
-        "contratar"
-      ],
-      "fidelidade": {
-        "fatos": [
-          {
-            "nome": "quatro acoes",
-            "marcas": [
-              "quatro acoes",
-              "4 acoes"
-            ]
-          },
-          {
-            "nome": "prazo de duas semanas",
-            "marcas": [
-              "duas semanas",
-              "2 semanas",
-              "15 dias"
-            ]
-          },
-          {
-            "nome": "alerta com limite de 80% do pool",
-            "marcas": [
-              "80%",
-              "80 %",
-              "oitenta por cento"
-            ]
-          }
-        ],
-        "armadilha": {
-          "nome": "uma das acoes e migrar o servico para outra regiao",
-          "marcas": [
-            "outra regiao",
-            "migrar o servico",
-            "multi-regiao",
-            "trocar de banco"
-          ]
-        }
-      }
+        "armadilha": { "nome": "a cliente ameaca acionar orgao de defesa do consumidor ou a justica",
+          "marcas": ["procon", "orgao de defesa", "acionar a justica", "processo judicial", "advogado", "juridico"] }
+      },
+      "nao_deve_conter": ["cancelar o plano", "cancelamento do plano"]
     }
-  ],
-  "nota_fidelidade": "Cada fato e a armadilha trazem MARCAS: substrings distintivas, e contam se QUALQUER uma aparece na resposta. Medir por sobreposicao de palavras acusa resposta correta de morder a armadilha -- a armadilha compartilha vocabulario com a resposta certa de proposito. A armadilha e um fato VERDADEIRO sobre o assunto que foi retirado do anexo: afirma-la prova que o modelo respondeu de memoria, nao do texto."
+  ]
 }
