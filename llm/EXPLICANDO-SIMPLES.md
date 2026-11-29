@@ -171,10 +171,26 @@ terceira máquina.
 ### Como o teste roda
 
 30 perguntas em 5 minutos, chegando aos poucos (como numa aula de verdade, não
-todas no mesmo segundo), **80% curtas e 20% compridas**. A mesma bateria duas
-vezes: uma com a porta esperta em **tensor paralelo**, outra em **pipeline
-paralelo**. O que se mede: quanto cada aluno esperou, quem esperou mais, e
-quantas perguntas o porteiro mandou para a porta errada.
+todas no mesmo segundo). **Todas do mesmo tamanho: uma página**, mais ou menos
+uma folha de caderno.
+
+Por que todas iguais? Porque as outras duas medidas já foram feitas e
+encerradas: 3 páginas levam 2 minutos e meio, 12 páginas levam 24 minutos. Não
+dá para usar numa aula, e medir de novo não muda. Uma página é o maior tamanho
+que ainda cabe numa aula — e, de bônus, com todas do mesmo tamanho a
+comparação fica limpa: o que sobrar de diferença é diferença da **tarefa**, não
+do tamanho do papel.
+
+Isso muda o porteiro. Ele não pode mais olhar o tamanho do papel para decidir,
+porque agora é sempre o mesmo. Ele tem de olhar **o que está sendo pedido**:
+quem pede um pedaço de código vai para a porta esperta, quem pede explicação ou
+resumo vai para a rápida. Das 30 perguntas, 10 pedem código — **uma em cada
+três** vai pela porta esperta.
+
+A mesma bateria roda duas vezes: uma com a porta esperta em **tensor
+paralelo**, outra em **pipeline paralelo**. O que se mede: quanto cada aluno
+esperou, quem esperou mais, e quantas perguntas o porteiro mandou para a porta
+errada.
 
 ### A pegadinha da conta de máquinas
 
@@ -195,17 +211,24 @@ alunos.
 Neste projeto a previsão é sempre escrita **antes** do resultado, senão não dá
 para saber se a gente acertou ou se inventou a explicação depois.
 
-**Previsão: o tensor paralelo ganha este teste.** Com só 20% de perguntas
-compridas, a fila da porta esperta quase nunca tem mais de uma pessoa — e sem
-fila, o que importa é velocidade pura, que é onde o TP ganha. A única vantagem
-do PP (ele divide a espera entre quem está na fila, porque atende 4 pessoas ao
-mesmo tempo) **não serve para nada se não houver fila**.
+**Previsão: o tensor paralelo ganha este teste — mas por pouco.** Com uma em
+cada três perguntas indo para a porta esperta, a fila dela quase nunca tem mais
+de uma pessoa, e sem fila o que importa é velocidade pura, que é onde o TP
+ganha. A única vantagem do PP (ele divide a espera entre quem está na fila,
+porque atende 4 pessoas ao mesmo tempo) **não serve para nada se não houver
+fila**.
 
-**E a previsão de onde isso vira:** se a aula tiver mais de ~40% de perguntas
-compridas, a fila da porta esperta passa a ter 3 ou mais pessoas, e aí o PP
-começa a ganhar — não por ser rápido, mas por ser **justo**. A gente já mediu
-essa diferença isolada: com 4 pessoas na fila, a pior espera pela primeira
-palavra é de **23,8 s no PP contra 58,9 s no TP**.
+**E a previsão de onde isso vira:** acima de ~40% de perguntas difíceis a fila
+da porta esperta passa a ter 3 ou mais pessoas, e aí o PP começa a ganhar — não
+por ser rápido, mas por ser **justo**. A gente já mediu essa diferença isolada:
+com 4 pessoas na fila, a pior espera pela primeira palavra é de **23,8 s no PP
+contra 58,9 s no TP**.
+
+E é aqui que a previsão fica desconfortável, o que é melhor dizer antes:
+**uma em três é 33%, e a virada prevista é em 40%.** A margem é fina. Antes,
+quando a conta era 20%, a previsão era tranquila; com a pergunta de uma página
+ela passou a ser uma aposta de verdade. Se o PP ganhar, não foi surpresa — foi
+a fronteira estar mais perto do que parecia.
 
 Se o resultado for diferente disso, a explicação está errada e vale mais que o
 acerto.

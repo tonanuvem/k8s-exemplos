@@ -12,7 +12,8 @@ aqui ficam os manifestos, os scripts de medição e os resultados.
 | | |
 | :--- | :--- |
 | **O plano e o raciocínio completo** | [`DESCRICAO.md`](DESCRICAO.md) — 1.600 linhas, ordem cronológica, com as correções no lugar onde o erro foi publicado |
-| **O que vem agora** | [`PLANO.md`](PLANO.md) — fases I a N, com as previsões registradas antes de medir |
+| **O que vem agora** | [`PLANO.md`](PLANO.md) — fases I a N: pergunta de **uma página**, só os modelos que ganharam algum cenário, indicadores de velocidade e de qualidade definidos, previsões registradas antes de medir |
+| **Quem conduz as baterias** | [`n8n/README.md`](n8n/README.md) — o n8n dispara, grava a resposta inteira e mostra o progresso |
 | **Os limites da conta, validados** | [`AWSACADEMY-RESTRICOES.md`](AWSACADEMY-RESTRICOES.md) |
 | **A fila que executa as medições** | [`fila/README.md`](fila/README.md) |
 | **Tudo isso sem jargão** | [`EXPLICANDO-SIMPLES.md`](EXPLICANDO-SIMPLES.md) — para explicar a quem tem 10 anos, ou pressa |
@@ -116,7 +117,8 @@ três cenários e o que ela **não** diz, está em
 | [F](faseF/README.md) | o degrau de baixo: 4B e 1,7B em 1 nó | ok |
 | [G](faseG/README.md) | réplicas, uma por nó | ok |
 | [H](faseH/README.md) | `gpt-oss-120b` em 6 ranks | ok |
-| [I a N](PLANO.md) | qualidade, roteamento, FinOps, caos | **a fazer** |
+| [I](faseI/README.md) | qualidade: 30 perguntas fixas de uma página, 7 indicadores de velocidade e 6 de qualidade | instrumento pronto e testado, **nada medido** |
+| [J a N](PLANO.md) | prefill, roteamento TP × PP, turma de 30, FinOps, caos | **a fazer** |
 
 ## Como medir
 
@@ -124,6 +126,15 @@ três cenários e o que ela **não** diz, está em
 sh medir.sh                       # TTFT, tok/s, prefill, uma requisição por vez
 sh concorrencia.sh                # 1, 2 e 4 simultâneas; NIVEIS='8' para mais
 sh rede.sh                        # banda e latência entre os nós
+```
+
+Da Fase I em diante a bateria é conduzida pelo [n8n](n8n/README.md), que grava
+**a resposta inteira** de cada modelo a cada pergunta — log de texto não serve
+para medir qualidade. Os indicadores saem de
+[`faseI/avaliar.py`](faseI/avaliar.py):
+
+```sh
+python3 faseI/avaliar.py --resultados /models/n8n/resultados/I
 ```
 
 E, para rodar uma bateria inteira sem babá, a [fila](fila/README.md):

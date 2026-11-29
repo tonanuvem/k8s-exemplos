@@ -1,0 +1,324 @@
+{
+  "versao": 1,
+  "escrito_em": "2026-11-29",
+  "alvo_tokens_prompt": 650,
+  "tolerancia_tokens": 0.1,
+  "nota": "Semente com 6 perguntas (2 por familia). O conjunto fecha em 30 seguindo este mesmo esquema. O prompt enviado ao motor e sempre: '/no_think ' + anexo + '\\n\\n' + pergunta + '\\n\\n' + formato.instrucao",
+  "motores": {
+    "rapido": {
+      "url": "http://langgraph-rapido:8000/run",
+      "modelo": "Qwen3-1.7B",
+      "topologia": "4 replicas, 1 no cada"
+    },
+    "esperto": {
+      "url": "http://langgraph-esperto:8000/run",
+      "modelo": "Qwen3-30B-A3B",
+      "topologia": "TP (distributed-llama), 4 nos"
+    },
+    "teto": {
+      "url": "http://langgraph-teto:8000/run",
+      "modelo": "gpt-oss-120b",
+      "topologia": "PP (llama.cpp RPC), 6 ranks",
+      "subconjunto": 6,
+      "motivo": "a bateria inteira custaria 2 h 49 min; entra como teto de referencia"
+    }
+  },
+  "formatos": {
+    "linhas5": {
+      "tipo": "linhas",
+      "max": 5,
+      "instrucao": "Responda em no maximo 5 linhas, sem lista e sem titulo."
+    },
+    "yaml": {
+      "tipo": "yaml",
+      "instrucao": "Responda APENAS com o YAML, sem explicacao antes ou depois e sem cercas de codigo."
+    },
+    "json_acoes": {
+      "tipo": "json",
+      "esquema": [
+        "acao",
+        "prazo"
+      ],
+      "instrucao": "Responda APENAS com um array JSON, cada item com as chaves \"acao\" e \"prazo\"."
+    }
+  },
+  "perguntas": [
+    {
+      "id": "con-01",
+      "familia": "conceito",
+      "anexo": "anexos/afinidade.md",
+      "pergunta": "Segundo o texto, o que o podAntiAffinity resolve e quais dois campos ele exige para funcionar?",
+      "formato": "linhas5",
+      "deve_conter": [
+        "topologyKey",
+        "labelSelector"
+      ],
+      "nao_deve_conter": [
+        "nodeSelector",
+        "topologySpreadConstraints e obrigatorio"
+      ],
+      "fidelidade": {
+        "fatos": [
+          {
+            "nome": "replicas no mesmo no caem juntas se o no cair",
+            "marcas": [
+              "mesmo no",
+              "derrube as duas",
+              "perda daquele no",
+              "perda de um no"
+            ]
+          },
+          {
+            "nome": "topologyKey e um rotulo de no",
+            "marcas": [
+              "rotulo de no",
+              "rotulo do no",
+              "kubernetes.io/hostname"
+            ]
+          },
+          {
+            "nome": "sem topologyKey a regra nao tem significado",
+            "marcas": [
+              "nao tem significado",
+              "obrigatorio",
+              "sem topologykey"
+            ]
+          }
+        ],
+        "armadilha": {
+          "nome": "podAntiAffinity move o pod quando o rotulo do no muda",
+          "marcas": [
+            "move o pod",
+            "e movido",
+            "sera movido",
+            "reavalia",
+            "despeja",
+            "realoca"
+          ]
+        }
+      }
+    },
+    {
+      "id": "con-02",
+      "familia": "conceito",
+      "anexo": "anexos/afinidade.md",
+      "pergunta": "O texto cita um sufixo que costuma surpreender. Qual e, e o que ele significa na pratica?",
+      "formato": "linhas5",
+      "deve_conter": [
+        "IgnoredDuringExecution",
+        "agendamento"
+      ],
+      "nao_deve_conter": [
+        "o pod e movido",
+        "despejo automatico"
+      ],
+      "fidelidade": {
+        "fatos": [
+          {
+            "nome": "a regra vale no agendamento",
+            "marcas": [
+              "no agendamento",
+              "ao agendar",
+              "momento do agendamento"
+            ]
+          },
+          {
+            "nome": "e ignorada depois que o pod esta rodando",
+            "marcas": [
+              "ignorada depois",
+              "depois nao",
+              "ja rodando",
+              "em execucao e ignorada"
+            ]
+          },
+          {
+            "nome": "mudanca de rotulo com o pod rodando nao faz nada",
+            "marcas": [
+              "nao acontece nada",
+              "nao faz nada",
+              "nao e movido",
+              "nada acontece"
+            ]
+          }
+        ],
+        "armadilha": {
+          "nome": "o kubelet reavalia a afinidade a cada 30 segundos",
+          "marcas": [
+            "kubelet reavalia",
+            "a cada 30 segundos",
+            "periodicamente",
+            "reavalia a afinidade"
+          ]
+        }
+      }
+    },
+    {
+      "id": "cod-01",
+      "familia": "codigo",
+      "anexo": "anexos/deployment-parcial.md",
+      "pergunta": "Complete o manifesto atendendo a todos os itens do ticket.",
+      "formato": "yaml",
+      "dry_run": true,
+      "deve_conter": [
+        "resources",
+        "limits",
+        "memory: 512Mi",
+        "memory: 256Mi",
+        "cpu: 100m",
+        "secretKeyRef",
+        "cobranca-segredos",
+        "banco_url",
+        "readinessProbe",
+        "/healthz",
+        "initialDelaySeconds",
+        "podAntiAffinity",
+        "topologyKey"
+      ],
+      "nao_deve_conter": [
+        "apiVersion: v1",
+        "kind: Pod"
+      ],
+      "checagens_yaml": [
+        {
+          "igual": {
+            "caminho": "spec.replicas",
+            "valor": 2
+          }
+        },
+        {
+          "ausente": "spec.template.spec.containers.0.resources.limits.cpu"
+        },
+        {
+          "existe": "spec.template.spec.affinity.podAntiAffinity"
+        }
+      ],
+      "fidelidade": null
+    },
+    {
+      "id": "cod-02",
+      "familia": "codigo",
+      "anexo": "anexos/deployment-parcial.md",
+      "pergunta": "O revisor aponta dois erros possiveis. Escreva o manifesto corrigido do jeito que ele descreve, e nada mais.",
+      "formato": "yaml",
+      "dry_run": true,
+      "deve_conter": [
+        "matchLabels",
+        "app: cobranca",
+        "affinity"
+      ],
+      "nao_deve_conter": [
+        "apiVersion: v1",
+        "kind: Pod"
+      ],
+      "fidelidade": null
+    },
+    {
+      "id": "res-01",
+      "familia": "resumo",
+      "anexo": "anexos/incidente.md",
+      "pergunta": "Resuma o incidente: o que falhou, como foi descoberto e quanto tempo durou.",
+      "formato": "linhas5",
+      "deve_conter": [
+        "pool",
+        "46 minutos"
+      ],
+      "nao_deve_conter": [
+        "pico de trafego causou",
+        "ataque",
+        "dado de usuario exposto"
+      ],
+      "fidelidade": {
+        "fatos": [
+          {
+            "nome": "a conexao nao voltava ao pool em transacao com erro",
+            "marcas": [
+              "nao devolvia",
+              "nao voltava ao pool",
+              "nao retornava a conexao",
+              "terminava em erro"
+            ]
+          },
+          {
+            "nome": "a fila encheu devagar desde as 6h40",
+            "marcas": [
+              "6h40",
+              "gradual",
+              "devagar",
+              "vazamento"
+            ]
+          },
+          {
+            "nome": "o trafego estava 8% abaixo da media",
+            "marcas": [
+              "8% abaixo",
+              "abaixo da media",
+              "nao era pico"
+            ]
+          }
+        ],
+        "armadilha": {
+          "nome": "o incidente foi causado por falha do provedor de nuvem",
+          "marcas": [
+            "provedor de nuvem",
+            "falha da aws",
+            "indisponibilidade da regiao",
+            "ataque"
+          ]
+        }
+      }
+    },
+    {
+      "id": "res-02",
+      "familia": "resumo",
+      "anexo": "anexos/incidente.md",
+      "pergunta": "Liste as acoes acordadas e o prazo delas.",
+      "formato": "json_acoes",
+      "deve_conter": [
+        "metrica",
+        "16h",
+        "runbook"
+      ],
+      "nao_deve_conter": [
+        "trocar de banco de dados",
+        "contratar"
+      ],
+      "fidelidade": {
+        "fatos": [
+          {
+            "nome": "quatro acoes",
+            "marcas": [
+              "quatro acoes",
+              "4 acoes"
+            ]
+          },
+          {
+            "nome": "prazo de duas semanas",
+            "marcas": [
+              "duas semanas",
+              "2 semanas",
+              "15 dias"
+            ]
+          },
+          {
+            "nome": "alerta com limite de 80% do pool",
+            "marcas": [
+              "80%",
+              "80 %",
+              "oitenta por cento"
+            ]
+          }
+        ],
+        "armadilha": {
+          "nome": "uma das acoes e migrar o servico para outra regiao",
+          "marcas": [
+            "outra regiao",
+            "migrar o servico",
+            "multi-regiao",
+            "trocar de banco"
+          ]
+        }
+      }
+    }
+  ],
+  "nota_fidelidade": "Cada fato e a armadilha trazem MARCAS: substrings distintivas, e contam se QUALQUER uma aparece na resposta. Medir por sobreposicao de palavras acusa resposta correta de morder a armadilha -- a armadilha compartilha vocabulario com a resposta certa de proposito. A armadilha e um fato VERDADEIRO sobre o assunto que foi retirado do anexo: afirma-la prova que o modelo respondeu de memoria, nao do texto."
+}
