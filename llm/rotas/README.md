@@ -126,19 +126,33 @@ perguntas compartilham o mesmo anexo e o reuso **é objeto de medição** — a
 ordem padrão é agrupada por anexo, e `EMBARALHAR=1` é o controle. As duas
 rodadas comparadas são o experimento da Fase J.
 
-## O que ainda NÃO foi verificado
+## O que foi verificado, e o que não foi
 
-Escrito aqui para ninguém ler esta pasta como coisa testada:
+Verificado no cluster recriado em 29/11/2026, logo depois da subida do zero:
 
-- **nenhum manifesto foi aplicado a um cluster.** Eles passam por `yaml` e
-  conferem seletor contra label, mas `--dry-run=server` precisa de apiserver, e
-  em 29/11/2026 o cluster `genai` foi destruído de propósito, para a medição da
-  subida do zero. O primeiro passo depois do rebuild é `sh aplicar.sh
-  --conferir`.
-- **nenhum fluxo foi importado.** Os JSON foram escritos a partir das formas
-  documentadas dos nós, não exportados de uma instância — então `typeVersion` e
-  nome de parâmetro podem precisar de ajuste no primeiro import. O que vale no
-  fim é o **export do que de fato rodou**, que substitui estes arquivos.
+- **os manifestos passam no `--dry-run=server`.** Os 14 objetos das três
+  listas — `motor-rapido`, os três `dworker-esperto`, `motor-esperto`, os dois
+  LangGraph e os cinco Services — foram aceitos pelo apiserver de verdade.
+- **os quatro fluxos importam.** `n8n import:workflow --separate` respondeu
+  `Successfully imported 4 workflows`, e os quatro aparecem em
+  `n8n list:workflow` com id.
+- **os dez tipos de nó existem** no n8n 2.50.3 instalado: `webhook`, `code`,
+  `httpRequest`, `convertToFile`, `readWriteFile`, `respondToWebhook`,
+  `scheduleTrigger`, `splitInBatches`, `manualTrigger` e `extractFromFile`.
+  Conferido contra o `dist/known/nodes.json` do `n8n-nodes-base`, que é a lista
+  autoritativa — "tipo de nó não reconhecido" era o risco real de JSON escrito
+  à mão, e ele não se concretizou.
+
+O que **continua sem prova**:
+
+- **`typeVersion` e nome de parâmetro de cada nó.** Importar e ter o tipo
+  reconhecido não garante que a versão do nó aceita exatamente os campos que eu
+  escrevi; isso só aparece em execução. E `n8n execute` **não roda dentro deste
+  container** — a porta 5679 do Task Broker já está em uso pelo n8n servidor,
+  e o CLI falha com "Do you have another instance of n8n running already?".
+  A validação de execução acontece na primeira bateria de verdade.
+- O que vale no fim continua sendo o **export do que de fato rodou**, que
+  substitui estes arquivos.
 - **o `prompt_tokens` não vem do LangGraph.** O `/run` devolve `ttft_s`, `tps`,
   `tokens` e `tokens_raciocinio`, mas não o número de tokens do prompt. Então o
   `bateria.sh` grava `null` e o `avaliar.py` deixa o V2 (prefill em ms/token)
