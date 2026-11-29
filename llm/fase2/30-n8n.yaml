@@ -199,6 +199,19 @@ spec:
             - { name: N8N_HIRING_BANNER_ENABLED,        value: "false" }
             - { name: N8N_DYNAMIC_BANNERS_ENABLED,      value: "false" }
             - { name: N8N_HIDE_USAGE_PAGE,              value: "true" }
+            # ----------------------------------------------------------------
+            # ONDE OS NOS DE ARQUIVO PODEM MEXER.
+            #
+            # No n8n 2.x este valor NAO e vazio por padrao: o default e
+            # "~/.n8n-files", isto e, os nos de arquivo so enxergam essa pasta
+            # e TUDO o mais da "Access to the file is not allowed." -- inclusive
+            # /models. Descoberto lendo o SecurityConfig dentro do container,
+            # depois de trocar a fila de pasta a toa.
+            #
+            # Nomeamos so a arvore das rotas. Deixar vazio liberaria o sistema
+            # de arquivos inteiro ao fluxo, e /models/n8n (onde moram o SQLite
+            # e as credenciais do proprio n8n) fica de fora de proposito.
+            - { name: N8N_RESTRICT_FILE_ACCESS_TO, value: "/models/rotas" }
             - { name: N8N_INSTANCE_OWNER_MANAGED_BY_ENV, value: "true" }
             - { name: N8N_INSTANCE_OWNER_EMAIL, value: "admin@admin.com" }
             - { name: N8N_INSTANCE_OWNER_PASSWORD_HASH, value: "$2a$10$OA/auAWyoFVmmE8v3F1UcO.xm/ZueZMfCVmNr66vZz5ii0WpwXUGK" }
