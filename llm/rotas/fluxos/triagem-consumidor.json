@@ -25,7 +25,7 @@
     {
       "parameters": {
         "operation": "read",
-        "fileSelector": "/models/n8n/fila/*",
+        "fileSelector": "/models/rotas/fila/*",
         "options": {}
       },
       "id": "listar-a-fila",
@@ -80,7 +80,7 @@
     {
       "parameters": {
         "language": "python",
-        "pythonCode": "# lead_time_s (indicador V8) = da hora em que entrou na fila ate o resultado.\n# E o que o usuario da rota assincrona de fato espera, e nao aparece em\n# nenhuma metrica do motor.\nimport time, datetime\n\nt = _('Escolher a mais antiga').first().json\nr = _json\nagora_ms = int(time.time() * 1000)\n\ndef no_fila(iso):\n    try:\n        return datetime.datetime.fromisoformat(iso).timestamp() * 1000\n    except Exception:\n        return agora_ms\n\nreturn [{\"json\": {\n    \"fase\": \"producao\",\n    \"pergunta_id\": t[\"id\"],\n    \"rota\": \"assincrona\",\n    \"motor\": \"esperto\",\n    \"modelo\": \"Qwen3-30B-A3B\",\n    \"topologia\": \"TP (distributed-llama), 4 nos\",\n    \"resposta\": r.get(\"resposta\", \"\"),\n    \"raciocinio\": r.get(\"raciocinio\", \"\"),\n    \"prompt_tokens\": r.get(\"prompt_tokens\"),\n    \"ttft_s\": r.get(\"ttft_s\"),\n    \"tps\": r.get(\"tps\"),\n    \"tokens\": r.get(\"tokens\"),\n    \"tokens_raciocinio\": r.get(\"tokens_raciocinio\", 0),\n    \"relogio_s\": round((agora_ms - t[\"t0_ms\"]) / 1000.0, 3),\n    \"lead_time_s\": round((agora_ms - no_fila(t[\"enfileirado_em\"])) / 1000.0, 3),\n    \"enfileirado_em\": t[\"enfileirado_em\"],\n    \"erro\": None if r.get(\"resposta\") else \"sem resposta do motor\",\n    \"_arquivo\": \"/models/n8n/resultados/assincrona/%s.json\" % t[\"id\"],\n    \"_marcador\": \"/models/n8n/fila/%s.feito\" % t[\"id\"],\n}}]"
+        "pythonCode": "# lead_time_s (indicador V8) = da hora em que entrou na fila ate o resultado.\n# E o que o usuario da rota assincrona de fato espera, e nao aparece em\n# nenhuma metrica do motor.\nimport time, datetime\n\nt = _('Escolher a mais antiga').first().json\nr = _json\nagora_ms = int(time.time() * 1000)\n\ndef no_fila(iso):\n    try:\n        return datetime.datetime.fromisoformat(iso).timestamp() * 1000\n    except Exception:\n        return agora_ms\n\nreturn [{\"json\": {\n    \"fase\": \"producao\",\n    \"pergunta_id\": t[\"id\"],\n    \"rota\": \"assincrona\",\n    \"motor\": \"esperto\",\n    \"modelo\": \"Qwen3-30B-A3B\",\n    \"topologia\": \"TP (distributed-llama), 4 nos\",\n    \"resposta\": r.get(\"resposta\", \"\"),\n    \"raciocinio\": r.get(\"raciocinio\", \"\"),\n    \"prompt_tokens\": r.get(\"prompt_tokens\"),\n    \"ttft_s\": r.get(\"ttft_s\"),\n    \"tps\": r.get(\"tps\"),\n    \"tokens\": r.get(\"tokens\"),\n    \"tokens_raciocinio\": r.get(\"tokens_raciocinio\", 0),\n    \"relogio_s\": round((agora_ms - t[\"t0_ms\"]) / 1000.0, 3),\n    \"lead_time_s\": round((agora_ms - no_fila(t[\"enfileirado_em\"])) / 1000.0, 3),\n    \"enfileirado_em\": t[\"enfileirado_em\"],\n    \"erro\": None if r.get(\"resposta\") else \"sem resposta do motor\",\n    \"_arquivo\": \"/models/rotas/resultados/assincrona/%s.json\" % t[\"id\"],\n    \"_marcador\": \"/models/rotas/fila/%s.feito\" % t[\"id\"],\n}}]"
       },
       "id": "montar-resultado",
       "name": "Montar resultado",

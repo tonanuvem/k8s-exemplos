@@ -102,7 +102,7 @@ spec:
         # root. Sem este chown o n8n sobe e morre sem conseguir gravar.
         - name: permissao
           image: busybox:1.37
-          command: ["sh", "-c", "mkdir -p /models/n8n && chown -R 1000:1000 /models/n8n"]
+          command: ["sh", "-c", "mkdir -p /models/n8n /models/rotas/fila /models/rotas/resultados/assincrona /models/rotas/bateria && chown -R 1000:1000 /models/n8n /models/rotas"]
           volumeMounts:
             - { name: models, mountPath: /models }
       containers:

@@ -22,7 +22,7 @@
     {
       "parameters": {
         "operation": "read",
-        "fileSelector": "/models/n8n/fila/*",
+        "fileSelector": "/models/rotas/fila/*",
         "options": {}
       },
       "id": "olhar-a-fila",
@@ -38,7 +38,7 @@
     {
       "parameters": {
         "language": "python",
-        "pythonCode": "# Enfileira e devolve a POSICAO. A posicao nao e enfeite: a Fase L previu que\n# quem espera sem saber que esta numa fila conclui que o sistema travou.\n#\n# Pendente = tem .json e nao tem .feito. O consumidor nao apaga a tarefa, so\n# marca -- e por isso que tarefa interrompida volta a ser pega sozinha.\nimport time, datetime\n\ndef nome(item):\n    \"\"\"O nome do arquivo vem dos metadados do binario; defensivo de proposito,\n    porque a forma muda entre versoes do n8n.\"\"\"\n    b = getattr(item, \"binary\", None) or {}\n    try:\n        d = b[\"data\"]\n    except Exception:\n        return \"\"\n    for chave in (\"fileName\", \"fileNameCompleto\", \"name\"):\n        try:\n            v = d[chave]\n            if v:\n                return str(v)\n        except Exception:\n            pass\n    return \"\"\n\narquivos = [nome(i) for i in _input.all()]\nfeitos = set(n[:-6] for n in arquivos if n.endswith(\".feito\"))\npendentes = [n for n in arquivos if n.endswith(\".json\") and n[:-5] not in feitos]\n\ncorpo = _('Entrada').first().json.get(\"body\") or {}\nagora = time.time()\nident = \"tri-%d\" % int(agora * 1000)\n\nreturn [{\"json\": {\n    \"id\": ident,\n    \"rota\": \"assincrona\",\n    \"texto\": corpo.get(\"texto\", \"\"),\n    \"pergunta\": corpo.get(\"pergunta\", \"Avalie o texto abaixo e classifique em JSON.\"),\n    \"enfileirado_em\": datetime.datetime.fromtimestamp(agora).astimezone().isoformat(),\n    \"posicao_na_fila\": len(pendentes) + 1,\n    \"_arquivo\": \"/models/n8n/fila/%s.json\" % ident,\n}}]"
+        "pythonCode": "# Enfileira e devolve a POSICAO. A posicao nao e enfeite: a Fase L previu que\n# quem espera sem saber que esta numa fila conclui que o sistema travou.\n#\n# Pendente = tem .json e nao tem .feito. O consumidor nao apaga a tarefa, so\n# marca -- e por isso que tarefa interrompida volta a ser pega sozinha.\nimport time, datetime\n\ndef nome(item):\n    \"\"\"O nome do arquivo vem dos metadados do binario; defensivo de proposito,\n    porque a forma muda entre versoes do n8n.\"\"\"\n    b = getattr(item, \"binary\", None) or {}\n    try:\n        d = b[\"data\"]\n    except Exception:\n        return \"\"\n    for chave in (\"fileName\", \"fileNameCompleto\", \"name\"):\n        try:\n            v = d[chave]\n            if v:\n                return str(v)\n        except Exception:\n            pass\n    return \"\"\n\narquivos = [nome(i) for i in _input.all()]\nfeitos = set(n[:-6] for n in arquivos if n.endswith(\".feito\"))\npendentes = [n for n in arquivos if n.endswith(\".json\") and n[:-5] not in feitos]\n\ncorpo = _('Entrada').first().json.get(\"body\") or {}\nagora = time.time()\nident = \"tri-%d\" % int(agora * 1000)\n\nreturn [{\"json\": {\n    \"id\": ident,\n    \"rota\": \"assincrona\",\n    \"texto\": corpo.get(\"texto\", \"\"),\n    \"pergunta\": corpo.get(\"pergunta\", \"Avalie o texto abaixo e classifique em JSON.\"),\n    \"enfileirado_em\": datetime.datetime.fromtimestamp(agora).astimezone().isoformat(),\n    \"posicao_na_fila\": len(pendentes) + 1,\n    \"_arquivo\": \"/models/rotas/fila/%s.json\" % ident,\n}}]"
       },
       "id": "enfileirar",
       "name": "Enfileirar",
