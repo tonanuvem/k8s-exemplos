@@ -300,9 +300,13 @@ entre esperar e enfileirar tem de acontecer no ponto de entrada, antes de o
 trabalho começar. O LangGraph decide o **motor**, com o `classificar` que já
 existe — e que volta a funcionar agora que há dois tamanhos de prompt.
 
-**A pegadinha de máquinas continua valendo:** o PP precisa de uma máquina só
-para o coordenador (5 contra 4) e só há 7, então **escolher PP para a rota
-assíncrona custa uma réplica da síncrona** — de 3 para 2.
+**A pegadinha de máquinas continua valendo, e é pior do que o plano dizia
+ontem:** são **seis** nós de trabalho, não sete — o master tem o taint de
+control-plane e não recebe pod nenhum deste projeto. Com o TP ocupando quatro
+(3 dworkers + o root), sobram **dois** para o balcão; com o PP, que precisa de
+um nó só para o coordenador, sobra **um**. Ou seja, **escolher PP para a rota
+assíncrona corta a rota síncrona pela metade**, não em um terço. O arranjo
+está nos manifestos de [`rotas/`](rotas/README.md).
 
 **Previsão registrada, e ela virou duas vezes.** Com a bateria de uma página
 só e mistura de 33% para o motor grande, a previsão era **PP**, porque a fila

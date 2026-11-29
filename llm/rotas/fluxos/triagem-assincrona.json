@@ -1,0 +1,164 @@
+{
+  "name": "triagem-assincrona",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "triagem",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "entrada",
+      "name": "Entrada",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "rota-assincrona-triagem"
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "/models/n8n/fila/*",
+        "options": {}
+      },
+      "id": "olhar-a-fila",
+      "name": "Olhar a fila",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Enfileira e devolve a POSICAO -- a Fase L previu que quem espera sem saber\n// que esta numa fila conclui que o sistema travou, entao a posicao nao e\n// enfeite, e requisito.\n// A contagem vem dos itens do no anterior: cada arquivo .json pendente e um\n// item. Pendente = tem .json e nao tem .feito (o consumidor marca).\nconst arquivos = $input.all().map(i => i.binary?.data?.fileName ?? \"\");\nconst feitos = new Set(arquivos.filter(n => n.endsWith(\".feito\")).map(n => n.replace(\".feito\", \"\")));\nconst pendentes = arquivos.filter(n => n.endsWith(\".json\") && !feitos.has(n.replace(\".json\", \"\")));\nconst b = $('Entrada').first().json.body ?? {};\nconst id = `tri-${Date.now()}`;\nreturn [{ json: {\n  id,\n  rota: \"assincrona\",\n  texto: b.texto ?? \"\",\n  pergunta: b.pergunta ?? \"Avalie o texto abaixo e classifique em JSON.\",\n  enfileirado_em: new Date().toISOString(),\n  posicao_na_fila: pendentes.length + 1,\n  _arquivo: `/models/n8n/fila/${id}.json`\n}}];"
+      },
+      "id": "enfileirar",
+      "name": "Enfileirar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "toJson",
+        "options": {
+          "format": true,
+          "fileName": "tarefa.json"
+        }
+      },
+      "id": "para-arquivo",
+      "name": "Para arquivo",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Enfileirar').first().json._arquivo }}",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "gravar-tarefa",
+      "name": "Gravar tarefa",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseCode": 202,
+        "responseBody": "={{ JSON.stringify({ id: $('Enfileirar').first().json.id, posicao_na_fila: $('Enfileirar').first().json.posicao_na_fila, aviso: 'o resultado chega depois; consulte pelo id' }) }}",
+        "options": {}
+      },
+      "id": "responder-202",
+      "name": "Responder 202",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Entrada": {
+      "main": [
+        [
+          {
+            "node": "Olhar a fila",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Olhar a fila": {
+      "main": [
+        [
+          {
+            "node": "Enfileirar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enfileirar": {
+      "main": [
+        [
+          {
+            "node": "Para arquivo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Para arquivo": {
+      "main": [
+        [
+          {
+            "node": "Gravar tarefa",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gravar tarefa": {
+      "main": [
+        [
+          {
+            "node": "Responder 202",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "tags": [],
+  "meta": {
+    "nota": "ROTA ASSINCRONA, entrada. POST /webhook/triagem {texto} -> 202 com id e posicao na fila. NAO chama motor nenhum: so grava a tarefa. Quem processa e o fluxo triagem-consumidor."
+  }
+}

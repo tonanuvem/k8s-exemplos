@@ -13,6 +13,7 @@ aqui ficam os manifestos, os scripts de medição e os resultados.
 | :--- | :--- |
 | **O plano e o raciocínio completo** | [`DESCRICAO.md`](DESCRICAO.md) — 1.600 linhas, ordem cronológica, com as correções no lugar onde o erro foi publicado |
 | **O que vem agora** | [`PLANO.md`](PLANO.md) — fases I a N em **duas rotas de produto**: síncrona (chatbot, pergunta curta) e assíncrona (triagem de comentário ou e-mail de uma página), com 9 indicadores de velocidade e 7 de qualidade, e as previsões registradas antes de medir |
+| **Os manifestos das duas rotas** | [`rotas/README.md`](rotas/README.md) — motor por rota, um LangGraph por motor, e os quatro fluxos do n8n |
 | **Quem conduz as baterias** | [`n8n/README.md`](n8n/README.md) — o n8n dispara, grava a resposta inteira e é quem implementa a diferença entre esperar e enfileirar |
 | **Os limites da conta, validados** | [`AWSACADEMY-RESTRICOES.md`](AWSACADEMY-RESTRICOES.md) |
 | **A fila que executa as medições** | [`fila/README.md`](fila/README.md) |

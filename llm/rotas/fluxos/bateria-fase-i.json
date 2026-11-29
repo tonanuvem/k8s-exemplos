@@ -1,0 +1,277 @@
+{
+  "name": "bateria-fase-i",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "disparar",
+      "name": "Disparar",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "/models/n8n/bateria/bateria.json",
+        "options": {}
+      },
+      "id": "ler-bateria",
+      "name": "Ler bateria",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "fromJson",
+        "destinationKey": "data",
+        "options": {}
+      },
+      "id": "extrair-json",
+      "name": "Extrair JSON",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Le a bateria JA MONTADA por faseI/bateria.sh --montar.\n//\n// Montar prompt a partir dos anexos (ler arquivo, concatenar, contar) e\n// trabalho de script, nao de no de fluxo: aqui o n8n recebe uma lista de\n// itens prontos {pergunta_id, rota, motor, url, prompt, arquivo_saida} e so\n// dispara um por vez. Isso tambem deixa a MEDICAO independente do n8n -- se o\n// import deste fluxo falhar, o bateria.sh roda a bateria igual.\nconst d = $json.data ?? $json;\nconst itens = Array.isArray(d) ? d : (d.itens ?? []);\nreturn itens.map(i => ({ json: { ...i, t0: null } }));"
+      },
+      "id": "expandir",
+      "name": "Expandir",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "uma-por-vez",
+      "name": "Uma por vez",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// t0 por item, para o relogio nao incluir a espera do item anterior.\nreturn [{ json: { ...$json, t0_ms: Date.now() } }];"
+      },
+      "id": "marcar-t0",
+      "name": "Marcar t0",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ prompt: $json.prompt }) }}",
+        "options": {
+          "timeout": 600000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "chamar-motor",
+      "name": "Chamar motor",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const it = $('Uma por vez').first().json;\nconst r = $json;\nconst agora = Date.now();\nreturn [{ json: {\n  fase: \"I\", pergunta_id: it.pergunta_id, rota: it.rota,\n  anexo: it.anexo ?? null,\n  motor: it.motor, modelo: it.modelo, topologia: it.topologia,\n  resposta: r.resposta ?? \"\", raciocinio: r.raciocinio ?? \"\",\n  prompt_tokens: r.prompt_tokens ?? null,\n  ttft_s: r.ttft_s ?? null, tps: r.tps ?? null,\n  tokens: r.tokens ?? null, tokens_raciocinio: r.tokens_raciocinio ?? 0,\n  relogio_s: Number(((agora - it.t0_ms) / 1000).toFixed(3)),\n  iniciado_em: new Date(it.t0_ms).toISOString(),\n  erro: r.resposta ? null : \"sem resposta do motor\",\n  _arquivo: it.arquivo_saida\n}}];"
+      },
+      "id": "montar-registro",
+      "name": "Montar registro",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "toJson",
+        "options": {
+          "format": true,
+          "fileName": "resultado.json"
+        }
+      },
+      "id": "para-arquivo",
+      "name": "Para arquivo",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Montar registro').first().json._arquivo }}",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "gravar",
+      "name": "Gravar",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1980,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Disparar": {
+      "main": [
+        [
+          {
+            "node": "Ler bateria",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler bateria": {
+      "main": [
+        [
+          {
+            "node": "Extrair JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrair JSON": {
+      "main": [
+        [
+          {
+            "node": "Expandir",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expandir": {
+      "main": [
+        [
+          {
+            "node": "Uma por vez",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Uma por vez": {
+      "main": [
+        [
+          {
+            "node": "Marcar t0",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marcar t0": {
+      "main": [
+        [
+          {
+            "node": "Chamar motor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chamar motor": {
+      "main": [
+        [
+          {
+            "node": "Montar registro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar registro": {
+      "main": [
+        [
+          {
+            "node": "Para arquivo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Para arquivo": {
+      "main": [
+        [
+          {
+            "node": "Gravar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gravar": {
+      "main": [
+        [
+          {
+            "node": "Uma por vez",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "tags": [],
+  "meta": {
+    "nota": "FASE I. Le /models/n8n/bateria/bateria.json (montado por faseI/bateria.sh --montar), dispara UMA por vez e grava um arquivo por resposta. Serial de proposito: medir uma coisa por vez e a regra do projeto."
+  }
+}

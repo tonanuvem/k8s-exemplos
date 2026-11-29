@@ -1,0 +1,198 @@
+#!/bin/sh
+# Bateria da Fase I: as 10 perguntas em cada motor, uma por vez. Rodar no master.
+#
+#   sh bateria.sh --montar        # so monta bateria.json (entrada do fluxo n8n)
+#   sh bateria.sh                 # roda tudo e grava um arquivo por resposta
+#   MOTORES=rapido sh bateria.sh  # so um motor
+#   EMBARALHAR=1 sh bateria.sh    # ordem aleatoria -- a rodada de controle da Fase J
+#   SAIDA=~/fase-I-b sh bateria.sh
+#
+# ---------------------------------------------------------------------------
+# POR QUE ISTO EXISTE, SE O n8n CONDUZ A BATERIA
+# ---------------------------------------------------------------------------
+#
+# Duas razoes, e nenhuma e desconfianca do n8n:
+#
+# 1. Montar o prompt a partir dos anexos -- ler arquivo, concatenar, resolver
+#    o formato -- e trabalho de script, nao de no de fluxo. Fazer isso em nos
+#    de Code deixaria a parte mais importante da bateria (o prompt exato que
+#    foi enviado) escondida dentro do SQLite do n8n.
+#
+# 2. A MEDICAO nao pode depender de um import de UI dar certo. Este script
+#    fala com o mesmo Service, pelo mesmo caminho instrumentado, e grava no
+#    MESMO esquema de arquivo que o fluxo do n8n grava -- entao o avaliar.py
+#    nao distingue qual dos dois produziu o resultado.
+#
+# O fluxo do n8n le a saida de "--montar" e dispara os mesmos itens. Ele serve
+# para acompanhar pelo canvas e para a rota de producao; este script serve para
+# a medicao.
+#
+# ---------------------------------------------------------------------------
+# DUAS DECISOES DE METODO QUE DIFEREM DO medir.sh, DE PROPOSITO
+# ---------------------------------------------------------------------------
+#
+# SEM NONCE. O medir.sh poe um nonce na frente de cada prompt para impedir o
+# reuso de prefixo, porque medir prefill com cache mede o cache. Aqui e o
+# contrario: tres perguntas compartilham o mesmo anexo de uma pagina, e o
+# reuso de prefixo e OBJETO DE MEDICAO (Fase J), nao contaminacao. Por isso a
+# ordem padrao e AGRUPADA por anexo, e EMBARALHAR=1 da a rodada de controle --
+# as duas rodadas, comparadas, sao o experimento de cache de prefixo.
+#
+# COM AQUECIMENTO, e descartado. A primeira requisicao depois que o pod sobe
+# pagina o modelo do EBS para a RAM: medimos TTFT de 7,20 s onde o regime era
+# 1,8 s. O aquecimento e um prompt curto, nao entra em nenhum arquivo, e roda
+# UMA vez por motor.
+set -e
+
+PERG=${PERG:-$(dirname "$0")/perguntas.json}
+BASE=$(cd "$(dirname "$PERG")" && pwd)
+SAIDA=${SAIDA:-$HOME/resultados-fase-I}
+MOTORES=${MOTORES:-}
+EMBARALHAR=${EMBARALHAR:-0}
+NS=${NS:-llm}
+
+mkdir -p "$SAIDA"
+
+# ---------------------------------------------------------------------------
+# 1. Monta a lista de itens: um por (pergunta, motor), com o prompt pronto.
+# ---------------------------------------------------------------------------
+PERG="$PERG" BASE="$BASE" SAIDA="$SAIDA" MOTORES="$MOTORES" \
+EMBARALHAR="$EMBARALHAR" python3 - > /tmp/bateria.json <<'PYEOF'
+import json, os, random, sys
+
+d = json.load(open(os.environ["PERG"]))
+base = os.environ["BASE"]
+saida = os.environ["SAIDA"]
+so = [m for m in os.environ.get("MOTORES", "").replace(",", " ").split() if m]
+motores = {k: v for k, v in d["motores"].items() if not so or k in so}
+
+itens = []
+for mnome, m in motores.items():
+    perguntas = list(d["perguntas"])
+    # O motor de teto roda um subconjunto: a bateria inteira nele custaria
+    # 34 min. Metade de cada rota, para nao enviesar a comparacao.
+    n = m.get("subconjunto")
+    if n:
+        por_rota = {}
+        for p in perguntas:
+            por_rota.setdefault(p["rota"], []).append(p)
+        perguntas = [p for r in por_rota for p in por_rota[r][: n // len(por_rota)]]
+    for p in perguntas:
+        fmt = d["formatos"][p["formato"]]
+        partes = ["/no_think "]
+        if p.get("anexo"):
+            partes.append(open(os.path.join(base, p["anexo"])).read().strip())
+            partes.append("\n\n")
+        partes.append(p["pergunta"])
+        partes.append("\n\n")
+        partes.append(fmt["instrucao"])
+        itens.append({
+            "pergunta_id": p["id"], "rota": p["rota"], "anexo": p.get("anexo"),
+            "motor": mnome, "modelo": m["modelo"], "topologia": m["topologia"],
+            "url": m["url"], "prompt": "".join(partes),
+            "arquivo_saida": os.path.join(saida, f'{p["id"]}-{mnome}.json'),
+        })
+
+# Ordem: agrupada por (motor, anexo) -- o anexo repetido em sequencia e o que
+# da chance ao reuso de prefixo. Embaralhada e o controle.
+if os.environ.get("EMBARALHAR") == "1":
+    random.seed(20261129)
+    random.shuffle(itens)
+else:
+    itens.sort(key=lambda i: (i["motor"], i["anexo"] or "", i["pergunta_id"]))
+
+json.dump({"itens": itens}, sys.stdout, ensure_ascii=False, indent=2)
+PYEOF
+
+TOTAL=$(python3 -c 'import json;print(len(json.load(open("/tmp/bateria.json"))["itens"]))')
+echo "bateria montada: $TOTAL itens  (ordem: $([ "$EMBARALHAR" = 1 ] && echo embaralhada || echo 'agrupada por anexo'))"
+
+if [ "$1" = "--montar" ]; then
+  cp /tmp/bateria.json "$SAIDA/bateria.json"
+  echo "escrito: $SAIDA/bateria.json"
+  echo
+  echo "para o fluxo do n8n:"
+  echo "  kubectl -n $NS cp $SAIDA/bateria.json $NS/\$(kubectl -n $NS get pod -l app=n8n -o name | cut -d/ -f2):/models/n8n/bateria/bateria.json"
+  exit 0
+fi
+
+# ---------------------------------------------------------------------------
+# 2. Dispara. Um item por vez; o pod de curl e efemero, igual ao medir.sh.
+# ---------------------------------------------------------------------------
+SEQ=0
+postar() { # $1 = arquivo com o corpo, $2 = url
+  SEQ=$((SEQ + 1))
+  kubectl -n "$NS" run bateria-$$-$SEQ --rm -i --quiet --restart=Never \
+    --image=curlimages/curl:8.11.1 -- \
+    sh -c "cat > /tmp/b.json; curl -s -m 900 -X POST $2 \
+      -H content-type:application/json --data-binary @/tmp/b.json" < "$1"
+}
+
+AQUECIDO=""
+I=0
+while [ "$I" -lt "$TOTAL" ]; do
+  IDX=$I
+  I=$((I + 1))
+  eval "$(IDX=$IDX python3 - <<'PYEOF'
+import json, os, shlex
+it = json.load(open("/tmp/bateria.json"))["itens"][int(os.environ["IDX"])]
+for k in ("pergunta_id", "motor", "url", "arquivo_saida", "rota"):
+    print(f"IT_{k.upper()}={shlex.quote(str(it[k]))}")
+json.dump({"prompt": it["prompt"]}, open("/tmp/corpo.json", "w"))
+PYEOF
+)"
+
+  if [ -f "$IT_ARQUIVO_SAIDA" ]; then
+    echo "  [$I/$TOTAL] $IT_PERGUNTA_ID/$IT_MOTOR -- ja respondida, pulando"
+    continue
+  fi
+
+  # Aquecimento por motor, descartado.
+  case " $AQUECIDO " in
+    *" $IT_MOTOR "*) ;;
+    *)
+      echo "aquecendo $IT_MOTOR (paginar o modelo do EBS)..."
+      echo '{"prompt":"/no_think Oi."}' > /tmp/aquece.json
+      postar /tmp/aquece.json "$IT_URL" > /dev/null 2>&1 || true
+      AQUECIDO="$AQUECIDO $IT_MOTOR"
+      ;;
+  esac
+
+  T0=$(date +%s)
+  postar /tmp/corpo.json "$IT_URL" > /tmp/resp.json 2>/dev/null || true
+  T1=$(date +%s)
+
+  IDX=$IDX T0=$T0 T1=$T1 python3 - <<'PYEOF'
+import json, os, datetime
+it = json.load(open("/tmp/bateria.json"))["itens"][int(os.environ["IDX"])]
+t0, t1 = int(os.environ["T0"]), int(os.environ["T1"])
+try:
+    r = json.load(open("/tmp/resp.json"))
+except Exception:
+    r = {}
+reg = {
+    "fase": "I", "pergunta_id": it["pergunta_id"], "rota": it["rota"],
+    "anexo": it["anexo"], "motor": it["motor"], "modelo": it["modelo"],
+    "topologia": it["topologia"],
+    "resposta": r.get("resposta", ""), "raciocinio": r.get("raciocinio", ""),
+    # prompt_tokens vem do motor; o LangGraph nao o devolve hoje, entao fica
+    # nulo e o avaliar.py deixa V2 (prefill ms/token) VAZIO -- nunca estimado.
+    "prompt_tokens": r.get("prompt_tokens"),
+    "ttft_s": r.get("ttft_s"), "tps": r.get("tps"),
+    "tokens": r.get("tokens"), "tokens_raciocinio": r.get("tokens_raciocinio", 0),
+    "relogio_s": t1 - t0,
+    "iniciado_em": datetime.datetime.fromtimestamp(t0).astimezone().isoformat(),
+    "erro": None if r.get("resposta") else "sem resposta do motor",
+}
+json.dump(reg, open(it["arquivo_saida"], "w"), ensure_ascii=False, indent=2)
+print("  [%s/%s] %-10s %-8s ttft=%s tps=%s relogio=%ss %s" % (
+    os.environ.get("I", "?"), os.environ.get("TOTAL", "?"),
+    it["pergunta_id"], it["motor"],
+    reg["ttft_s"], reg["tps"], reg["relogio_s"],
+    "" if reg["erro"] is None else "ERRO: " + reg["erro"]))
+PYEOF
+done
+
+echo
+echo "pronto. $TOTAL itens em $SAIDA"
+echo "agora: python3 $(dirname "$0")/avaliar.py --resultados $SAIDA"

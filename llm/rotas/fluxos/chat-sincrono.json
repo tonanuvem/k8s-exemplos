@@ -1,0 +1,197 @@
+{
+  "name": "chat-sincrono",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "chat",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "entrada",
+      "name": "Entrada",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "rota-sincrona-chat"
+    },
+    {
+      "parameters": {
+        "jsCode": "// t0 aqui, nao no no seguinte: o relogio da rota sincrona tem de incluir\n// tudo que o usuario espera, inclusive a nossa propria camada.\nconst b = $json.body ?? $json;\nreturn [{ json: {\n  t0: Date.now(),\n  id: `chat-${Date.now()}`,\n  pergunta: b.pergunta ?? b.texto ?? \"\"\n}}];"
+      },
+      "id": "marcar-inicio",
+      "name": "Marcar inicio",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://langgraph-rapido:8000/run",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ prompt: '/no_think ' + $json.pergunta }) }}",
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "chamar-rapido",
+      "name": "Chamar rapido",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Monta o registro no esquema do projeto e calcula o relogio fim a fim.\n// relogio_s - (ttft_s + tokens/tps) e o indicador V5, o custo da camada.\nconst t0 = $('Marcar inicio').first().json.t0;\nconst r  = $json;\nconst relogio = (Date.now() - t0) / 1000;\nconst id = $('Marcar inicio').first().json.id;\nreturn [{ json: {\n  fase: \"producao\", pergunta_id: id, rota: \"sincrona\",\n  motor: \"rapido\", modelo: \"Qwen3-1.7B\", topologia: \"replicas, 1 no cada\",\n  resposta: r.resposta ?? \"\", raciocinio: r.raciocinio ?? \"\",\n  prompt_tokens: r.prompt_tokens ?? null,\n  ttft_s: r.ttft_s ?? null, tps: r.tps ?? null,\n  tokens: r.tokens ?? null, tokens_raciocinio: r.tokens_raciocinio ?? 0,\n  relogio_s: Number(relogio.toFixed(3)),\n  iniciado_em: new Date(t0).toISOString(),\n  erro: r.resposta ? null : \"sem resposta do motor\",\n  _arquivo: `/models/n8n/resultados/sincrona/${id}.json`\n}}];"
+      },
+      "id": "montar-registro",
+      "name": "Montar registro",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "toJson",
+        "options": {
+          "format": true,
+          "fileName": "registro.json"
+        }
+      },
+      "id": "para-arquivo",
+      "name": "Para arquivo",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Montar registro').first().json._arquivo }}",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "gravar",
+      "name": "Gravar",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ resposta: $('Montar registro').first().json.resposta, ttft_s: $('Montar registro').first().json.ttft_s, relogio_s: $('Montar registro').first().json.relogio_s }) }}",
+        "options": {}
+      },
+      "id": "responder",
+      "name": "Responder",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Entrada": {
+      "main": [
+        [
+          {
+            "node": "Marcar inicio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marcar inicio": {
+      "main": [
+        [
+          {
+            "node": "Chamar rapido",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chamar rapido": {
+      "main": [
+        [
+          {
+            "node": "Montar registro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar registro": {
+      "main": [
+        [
+          {
+            "node": "Para arquivo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Para arquivo": {
+      "main": [
+        [
+          {
+            "node": "Gravar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gravar": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "tags": [],
+  "meta": {
+    "nota": "ROTA SINCRONA. POST /webhook/chat {pergunta} -> responde na mesma requisicao. Timeout de 60 s no no HTTP: 3x o pior caso medido (16 s). Grava um arquivo por resposta no esquema de llm/n8n/README.md: pergunta_id, rota, motor, modelo, resposta, prompt_tokens, ttft_s, tps, tokens, tokens_raciocinio, relogio_s, enfileirado_em, erro."
+  }
+}

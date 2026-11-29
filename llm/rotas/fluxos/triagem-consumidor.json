@@ -1,0 +1,227 @@
+{
+  "name": "triagem-consumidor",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "a-cada-minuto",
+      "name": "A cada minuto",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "/models/n8n/fila/*",
+        "options": {}
+      },
+      "id": "listar-a-fila",
+      "name": "Listar a fila",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// FIFO, pulando o que ja tem resultado.\n//\n// NAO apaga a tarefa depois de processar, e isso e de proposito: a tarefa fica\n// como trilha de auditoria, e \"pendente\" passa a ser \"tem .json e nao tem\n// .feito\". Isso da de graca a propriedade que a Fase N vai medir -- se o motor\n// morrer no meio, a tarefa continua pendente e volta a ser pega, enquanto na\n// rota sincrona a requisicao morre na cara de quem esperava.\n//\n// O marcador .feito e um arquivo vazio, de proposito: listar a fila le o\n// conteudo dos arquivos, e marcador grande custaria leitura a cada minuto.\nconst itens = $input.all();\nconst nome = i => i.binary?.data?.fileName ?? \"\";\nconst feitos = new Set(itens.map(nome).filter(n => n.endsWith(\".feito\")).map(n => n.replace(\".feito\", \"\")));\nconst pendentes = itens\n  .filter(i => nome(i).endsWith(\".json\") && !feitos.has(nome(i).replace(\".json\", \"\")))\n  .sort((a, b) => nome(a).localeCompare(nome(b)));\nif (pendentes.length === 0) return [];\nconst t = pendentes[0].json;\nreturn [{ json: {\n  id: t.id, pergunta: t.pergunta, texto: t.texto,\n  enfileirado_em: t.enfileirado_em,\n  t0: Date.now(),\n  pendentes_na_fila: pendentes.length\n}}];"
+      },
+      "id": "escolher-a-mais-antiga",
+      "name": "Escolher a mais antiga",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://langgraph-esperto:8000/run",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ prompt: '/no_think ' + $json.texto + '\\n\\n' + $json.pergunta }) }}",
+        "options": {
+          "timeout": 600000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "chamar-esperto",
+      "name": "Chamar esperto",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// lead_time_s (indicador V8) = da hora em que entrou na fila ate o resultado.\n// E o que o usuario da rota assincrona de fato espera, e nao aparece em\n// nenhuma metrica do motor.\nconst t = $('Escolher a mais antiga').first().json;\nconst r = $json;\nconst agora = Date.now();\nreturn [{ json: {\n  fase: \"producao\", pergunta_id: t.id, rota: \"assincrona\",\n  motor: \"esperto\", modelo: \"Qwen3-30B-A3B\",\n  topologia: \"TP (distributed-llama), 4 nos\",\n  resposta: r.resposta ?? \"\", raciocinio: r.raciocinio ?? \"\",\n  prompt_tokens: r.prompt_tokens ?? null,\n  ttft_s: r.ttft_s ?? null, tps: r.tps ?? null,\n  tokens: r.tokens ?? null, tokens_raciocinio: r.tokens_raciocinio ?? 0,\n  relogio_s: Number(((agora - t.t0) / 1000).toFixed(3)),\n  lead_time_s: Number(((agora - Date.parse(t.enfileirado_em)) / 1000).toFixed(3)),\n  enfileirado_em: t.enfileirado_em,\n  iniciado_em: new Date(t.t0).toISOString(),\n  erro: r.resposta ? null : \"sem resposta do motor\",\n  _arquivo: `/models/n8n/resultados/assincrona/${t.id}.json`,\n  _marcador: `/models/n8n/fila/${t.id}.feito`\n}}];"
+      },
+      "id": "montar-resultado",
+      "name": "Montar resultado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "toJson",
+        "options": {
+          "format": true,
+          "fileName": "resultado.json"
+        }
+      },
+      "id": "para-arquivo",
+      "name": "Para arquivo",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Montar resultado').first().json._arquivo }}",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "gravar-resultado",
+      "name": "Gravar resultado",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Montar resultado').first().json._marcador }}",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "marcar-feito",
+      "name": "Marcar feito",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "A cada minuto": {
+      "main": [
+        [
+          {
+            "node": "Listar a fila",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Listar a fila": {
+      "main": [
+        [
+          {
+            "node": "Escolher a mais antiga",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Escolher a mais antiga": {
+      "main": [
+        [
+          {
+            "node": "Chamar esperto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chamar esperto": {
+      "main": [
+        [
+          {
+            "node": "Montar resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar resultado": {
+      "main": [
+        [
+          {
+            "node": "Para arquivo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Para arquivo": {
+      "main": [
+        [
+          {
+            "node": "Gravar resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gravar resultado": {
+      "main": [
+        [
+          {
+            "node": "Marcar feito",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "tags": [],
+  "meta": {
+    "nota": "ROTA ASSINCRONA, consumidor. Uma tarefa por minuto, FIFO, pulando o que ja tem resultado. Nao apaga a tarefa: 'pendente' = tem .json e nao tem .feito, o que faz a tarefa interrompida voltar a ser pega sozinha. Grava um arquivo por resposta no esquema de llm/n8n/README.md: pergunta_id, rota, motor, modelo, resposta, prompt_tokens, ttft_s, tps, tokens, tokens_raciocinio, relogio_s, enfileirado_em, erro."
+  }
+}

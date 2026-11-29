@@ -1,0 +1,421 @@
+# ROTA ASSINCRONA -- o motor da caixinha: Qwen3-30B-A3B em TENSOR PARALELO.
+#
+# Herdado da Fase B, que mediu esta topologia: 5,79 tok/s em prompt curto,
+# 4,93 em prompt longo, 3,9x a geracao do PP em 8k. Os args sao os MESMOS de
+# proposito -- a referencia de 5,79 tok/s vem de la, e mudar --max-seq-len ou
+# --buffer-float-type mudaria o tamanho do KV e a RAM por no.
+#
+# TRES dworkers + UM root = quatro nos. O root fica no node5 porque e la que
+# vive o /models/dllama-model/*.m convertido (faseB/45-modelo.yaml), e o root
+# faz mmap do arquivo para distribuir os pesos. Node5 tambem hospeda n8n e os
+# LangGraph -- como na Fase B, que foi medida assim. Os dois LangGraph novos
+# somam ~6 m de CPU e 264 MiB, desprezivel contra 2 vCPU.
+#
+# O QUE MUDA EM RELACAO A FASE B
+#
+# 1. Nomes e labels proprios ("rota: esperta"), para que os dois motores
+#    possam estar no ar ao mesmo tempo sem o Service "motor" da fase2
+#    balancear entre eles -- ele seleciona app=motor e pegaria os dois.
+#
+# 2. antiAffinity em todos os pods, repelindo motor-rota, motor e dworker no
+#    mesmo no. Sem isso um dworker do 30B poderia dividir 2 vCPU com uma
+#    replica do balcao, e em TP o token espera o no mais lento A CADA CAMADA:
+#    a contaminacao seria nas duas direcoes. Os dworkers da Fase B, se ainda
+#    estiverem no ar, repelem estes -- entao os pods novos ficam Pending em vez
+#    de dividir nó, o que e visivel em "kubectl get pods".
+#
+# POR QUE NAO UM StatefulSet, que encurtaria este arquivo em 200 linhas
+#
+# Um StatefulSet com Service headless daria os nomes estaveis
+# (dworker-esperto-0.dworker-esperto) que o root precisa, e seria uma copia so
+# em vez de tres. Nao foi usado AINDA por uma razao de metodo, nao de gosto: a
+# forma abaixo e a que de fato subiu neste cluster e produziu as medicoes, e o
+# root resolve nome de Service com getaddrinfo() -- o que foi verificado com
+# Service comum, nao com DNS de pod de StatefulSet. Trocar isso e uma mudanca
+# para fazer com tempo de lab e verificacao, nao no manifesto que precisa
+# funcionar na primeira subida.
+#
+# DEPENDENCIA: o arquivo .m convertido tem de existir no node5. Se nao
+# existir, rodar antes o Job de faseB/45-modelo.yaml.
+---
+apiVersion: v1
+kind: Service
+metadata: { name: dworker-esperto-1, namespace: llm }
+spec:
+  selector: { app: dworker, rota: esperta, worker: "1" }
+  ports: [{ name: sync, port: 9999, targetPort: sync }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dworker-esperto-1
+  namespace: llm
+  labels: { app: dworker, rota: esperta, worker: "1" }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: dworker, rota: esperta, worker: "1" }
+  template:
+    metadata:
+      labels: { app: dworker, rota: esperta, worker: "1" }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node1
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchExpressions:
+                  - key: app
+                    operator: In
+                    values: ["motor-rota", "motor", "dworker"]
+              topologyKey: kubernetes.io/hostname
+      initContainers:
+        # Compila no proprio no e guarda em /models/dllama. Sai na hora se o
+        # binario ja existe (ver faseB/00-binarios.md). Root e workers TEM de
+        # ser o mesmo build: o protocolo de sincronismo e binario e nao
+        # negocia versao.
+        - name: compilar
+          image: gcc:14.2.0-bookworm
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              D=/models/dllama/v0.17.1
+              if [ -x "$D/dllama" ] && [ -x "$D/dllama-api" ]; then
+                echo "ja compilado neste no: $D"; exit 0
+              fi
+              cd /tmp
+              rm -rf distributed-llama
+              git clone --depth 1 --branch v0.17.1 \
+                https://github.com/b4rtaz/distributed-llama.git
+              cd distributed-llama
+              make -j2 dllama dllama-api
+              mkdir -p "$D"
+              cp dllama dllama-api "$D/"
+              echo "compilado: $(ls -l $D)"
+          volumeMounts:
+            - { name: models, mountPath: /models }
+      containers:
+        - name: worker
+          image: gcc:14.2.0-bookworm
+          command: ["/models/dllama/v0.17.1/dllama"]
+          # --host precisa ser IP literal: o bind usa inet_addr(), nao
+          # getaddrinfo(). A ligacao do root para ca, sim, resolve DNS -- por
+          # isso os workers podem ser enderecados por nome de Service.
+          args: ["worker", "--host", "0.0.0.0", "--port", "9999", "--nthreads", "2"]
+          ports:
+            - { name: sync, containerPort: 9999 }
+          # SEM readinessProbe, e isso NAO e desleixo: o worker chama serve()
+          # uma vez, aceita a conexao do root e FECHA o socket de escuta
+          # enquanto a sessao dura (src/app.cpp, runWorkerApp). Uma probe de
+          # TCP passaria a falhar, o pod viraria NotReady e o kubelet o tiraria
+          # dos endpoints do Service -- e um root que reiniciasse nao acharia
+          # mais o worker. Testado na Fase B: com a probe, os tres pods ficavam
+          # 0/1 Running com a inferencia funcionando. Quem valida o worker e o
+          # root ficar Ready, porque ele so responde depois de distribuir os
+          # pesos.
+          resources:
+            # Mesmo envelope da Fase A, de proposito: a comparacao TP x PP so
+            # vale com o mesmo recurso. Em TP o token espera o no mais lento a
+            # cada camada, entao teto de CPU apertado aqui falsearia tudo.
+            requests: { cpu: 1000m, memory: 2Gi }
+            limits:   { memory: 12Gi }
+          volumeMounts:
+            - { name: models, mountPath: /models, readOnly: true }
+      volumes:
+        - name: models
+          hostPath: { path: /models, type: Directory }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: dworker-esperto-2, namespace: llm }
+spec:
+  selector: { app: dworker, rota: esperta, worker: "2" }
+  ports: [{ name: sync, port: 9999, targetPort: sync }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dworker-esperto-2
+  namespace: llm
+  labels: { app: dworker, rota: esperta, worker: "2" }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: dworker, rota: esperta, worker: "2" }
+  template:
+    metadata:
+      labels: { app: dworker, rota: esperta, worker: "2" }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node2
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchExpressions:
+                  - key: app
+                    operator: In
+                    values: ["motor-rota", "motor", "dworker"]
+              topologyKey: kubernetes.io/hostname
+      initContainers:
+        # Compila no proprio no e guarda em /models/dllama. Sai na hora se o
+        # binario ja existe (ver faseB/00-binarios.md). Root e workers TEM de
+        # ser o mesmo build: o protocolo de sincronismo e binario e nao
+        # negocia versao.
+        - name: compilar
+          image: gcc:14.2.0-bookworm
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              D=/models/dllama/v0.17.1
+              if [ -x "$D/dllama" ] && [ -x "$D/dllama-api" ]; then
+                echo "ja compilado neste no: $D"; exit 0
+              fi
+              cd /tmp
+              rm -rf distributed-llama
+              git clone --depth 1 --branch v0.17.1 \
+                https://github.com/b4rtaz/distributed-llama.git
+              cd distributed-llama
+              make -j2 dllama dllama-api
+              mkdir -p "$D"
+              cp dllama dllama-api "$D/"
+              echo "compilado: $(ls -l $D)"
+          volumeMounts:
+            - { name: models, mountPath: /models }
+      containers:
+        - name: worker
+          image: gcc:14.2.0-bookworm
+          command: ["/models/dllama/v0.17.1/dllama"]
+          # --host precisa ser IP literal: o bind usa inet_addr(), nao
+          # getaddrinfo(). A ligacao do root para ca, sim, resolve DNS -- por
+          # isso os workers podem ser enderecados por nome de Service.
+          args: ["worker", "--host", "0.0.0.0", "--port", "9999", "--nthreads", "2"]
+          ports:
+            - { name: sync, containerPort: 9999 }
+          # SEM readinessProbe, e isso NAO e desleixo: o worker chama serve()
+          # uma vez, aceita a conexao do root e FECHA o socket de escuta
+          # enquanto a sessao dura (src/app.cpp, runWorkerApp). Uma probe de
+          # TCP passaria a falhar, o pod viraria NotReady e o kubelet o tiraria
+          # dos endpoints do Service -- e um root que reiniciasse nao acharia
+          # mais o worker. Testado na Fase B: com a probe, os tres pods ficavam
+          # 0/1 Running com a inferencia funcionando. Quem valida o worker e o
+          # root ficar Ready, porque ele so responde depois de distribuir os
+          # pesos.
+          resources:
+            # Mesmo envelope da Fase A, de proposito: a comparacao TP x PP so
+            # vale com o mesmo recurso. Em TP o token espera o no mais lento a
+            # cada camada, entao teto de CPU apertado aqui falsearia tudo.
+            requests: { cpu: 1000m, memory: 2Gi }
+            limits:   { memory: 12Gi }
+          volumeMounts:
+            - { name: models, mountPath: /models, readOnly: true }
+      volumes:
+        - name: models
+          hostPath: { path: /models, type: Directory }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: dworker-esperto-3, namespace: llm }
+spec:
+  selector: { app: dworker, rota: esperta, worker: "3" }
+  ports: [{ name: sync, port: 9999, targetPort: sync }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dworker-esperto-3
+  namespace: llm
+  labels: { app: dworker, rota: esperta, worker: "3" }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: dworker, rota: esperta, worker: "3" }
+  template:
+    metadata:
+      labels: { app: dworker, rota: esperta, worker: "3" }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node3
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchExpressions:
+                  - key: app
+                    operator: In
+                    values: ["motor-rota", "motor", "dworker"]
+              topologyKey: kubernetes.io/hostname
+      initContainers:
+        # Compila no proprio no e guarda em /models/dllama. Sai na hora se o
+        # binario ja existe (ver faseB/00-binarios.md). Root e workers TEM de
+        # ser o mesmo build: o protocolo de sincronismo e binario e nao
+        # negocia versao.
+        - name: compilar
+          image: gcc:14.2.0-bookworm
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              D=/models/dllama/v0.17.1
+              if [ -x "$D/dllama" ] && [ -x "$D/dllama-api" ]; then
+                echo "ja compilado neste no: $D"; exit 0
+              fi
+              cd /tmp
+              rm -rf distributed-llama
+              git clone --depth 1 --branch v0.17.1 \
+                https://github.com/b4rtaz/distributed-llama.git
+              cd distributed-llama
+              make -j2 dllama dllama-api
+              mkdir -p "$D"
+              cp dllama dllama-api "$D/"
+              echo "compilado: $(ls -l $D)"
+          volumeMounts:
+            - { name: models, mountPath: /models }
+      containers:
+        - name: worker
+          image: gcc:14.2.0-bookworm
+          command: ["/models/dllama/v0.17.1/dllama"]
+          # --host precisa ser IP literal: o bind usa inet_addr(), nao
+          # getaddrinfo(). A ligacao do root para ca, sim, resolve DNS -- por
+          # isso os workers podem ser enderecados por nome de Service.
+          args: ["worker", "--host", "0.0.0.0", "--port", "9999", "--nthreads", "2"]
+          ports:
+            - { name: sync, containerPort: 9999 }
+          # SEM readinessProbe, e isso NAO e desleixo: o worker chama serve()
+          # uma vez, aceita a conexao do root e FECHA o socket de escuta
+          # enquanto a sessao dura (src/app.cpp, runWorkerApp). Uma probe de
+          # TCP passaria a falhar, o pod viraria NotReady e o kubelet o tiraria
+          # dos endpoints do Service -- e um root que reiniciasse nao acharia
+          # mais o worker. Testado na Fase B: com a probe, os tres pods ficavam
+          # 0/1 Running com a inferencia funcionando. Quem valida o worker e o
+          # root ficar Ready, porque ele so responde depois de distribuir os
+          # pesos.
+          resources:
+            # Mesmo envelope da Fase A, de proposito: a comparacao TP x PP so
+            # vale com o mesmo recurso. Em TP o token espera o no mais lento a
+            # cada camada, entao teto de CPU apertado aqui falsearia tudo.
+            requests: { cpu: 1000m, memory: 2Gi }
+            limits:   { memory: 12Gi }
+          volumeMounts:
+            - { name: models, mountPath: /models, readOnly: true }
+      volumes:
+        - name: models
+          hostPath: { path: /models, type: Directory }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: motor-esperto
+  namespace: llm
+  labels: { app: motor-rota, rota: esperta }
+spec:
+  replicas: 1
+  # Recreate: dois roots ao mesmo tempo disputariam os mesmos workers, e o
+  # worker aceita UMA sessao.
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: motor-rota, rota: esperta }
+  template:
+    metadata:
+      labels: { app: motor-rota, rota: esperta }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node5
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchExpressions:
+                  - key: app
+                    operator: In
+                    values: ["motor-rota", "motor", "dworker"]
+              topologyKey: kubernetes.io/hostname
+      initContainers:
+        # Compila no proprio no e guarda em /models/dllama. Sai na hora se o
+        # binario ja existe (ver faseB/00-binarios.md). Root e workers TEM de
+        # ser o mesmo build: o protocolo de sincronismo e binario e nao
+        # negocia versao.
+        - name: compilar
+          image: gcc:14.2.0-bookworm
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              D=/models/dllama/v0.17.1
+              if [ -x "$D/dllama" ] && [ -x "$D/dllama-api" ]; then
+                echo "ja compilado neste no: $D"; exit 0
+              fi
+              cd /tmp
+              rm -rf distributed-llama
+              git clone --depth 1 --branch v0.17.1 \
+                https://github.com/b4rtaz/distributed-llama.git
+              cd distributed-llama
+              make -j2 dllama dllama-api
+              mkdir -p "$D"
+              cp dllama dllama-api "$D/"
+              echo "compilado: $(ls -l $D)"
+          volumeMounts:
+            - { name: models, mountPath: /models }
+      containers:
+        - name: dllama-api
+          image: gcc:14.2.0-bookworm
+          command: ["/models/dllama/v0.17.1/dllama-api"]
+          args:
+            - "--host"
+            - "0.0.0.0"
+            - "--port"
+            - "8080"
+            - "--model"
+            - "/models/dllama-model/dllama_model_qwen3_30b_a3b_q40.m"
+            - "--tokenizer"
+            - "/models/dllama-model/dllama_tokenizer_qwen3_30b_a3b.t"
+            # Unica combinacao suportada junto com q40 (ver faseB/45-modelo.yaml).
+            - "--buffer-float-type"
+            - "q80"
+            - "--nthreads"
+            - "2"
+            # Mesma janela da Fase B. O item da rota assincrona tem ~650 tokens
+            # de prompt, entao 16.384 e folga -- mas mudar este numero mudaria
+            # o KV e a RAM por no, e a referencia de 5,79 tok/s deixaria de
+            # valer.
+            - "--max-seq-len"
+            - "16384"
+            # --workers consome todos os argumentos seguintes que nao comecam
+            # com '-', entao TEM de ser o ultimo.
+            - "--workers"
+            - "dworker-esperto-1:9999"
+            - "dworker-esperto-2:9999"
+            - "dworker-esperto-3:9999"
+          ports:
+            - { name: http, containerPort: 8080 }
+          # Nao existe /health no dllama-api; as rotas sao /v1/models e
+          # /v1/chat/completions. O /v1/models so responde depois que os pesos
+          # subiram, entao serve de readiness. Medido na Fase B: ~3,5 min do
+          # start ate responder, porque a subida manda ~13 GB de pesos para os
+          # tres workers pela rede do cluster.
+          readinessProbe:
+            httpGet: { path: /v1/models, port: http }
+            initialDelaySeconds: 60
+            periodSeconds: 15
+            failureThreshold: 80
+          resources:
+            requests: { cpu: 1000m, memory: 2Gi }
+            limits:   { memory: 12Gi }
+          volumeMounts:
+            - { name: models, mountPath: /models, readOnly: true }
+      volumes:
+        - name: models
+          hostPath: { path: /models, type: Directory }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: motor-esperto
+  namespace: llm
+spec:
+  selector: { app: motor-rota, rota: esperta }
+  ports:
+    - { name: http, port: 8080, targetPort: http }

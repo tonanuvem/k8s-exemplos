@@ -1,0 +1,189 @@
+# UM LangGraph POR ROTA -- e por que sao dois, e nao um.
+#
+# O /run do LangGraph tem destino FIXO em MOTOR_BASE_URL, lido do ambiente no
+# start, e e o unico caminho deste projeto instrumentado token a token: ele
+# devolve ttft_s, ttfa_s, tps, tokens e tokens_raciocinio. As alternativas e
+# por que foram recusadas:
+#
+#   no HTTP do n8n falando direto com o motor
+#     RECUSADA. O no HTTP Request so ve o corpo completo da resposta, nunca o
+#     primeiro token -- perderia o TTFT, que e justamente o indicador que
+#     decide a rota sincrona.
+#
+#   mudar o app do LangGraph para aceitar o destino no corpo do pedido
+#     RECUSADA POR ORA. Mexeria no unico caminho que produziu as 103 medicoes
+#     anteriores, e quebraria a comparabilidade com elas.
+#
+#   duas instancias, uma por motor
+#     ACEITA. Mesmo codigo, mesma instrumentacao, zero mudanca no caminho
+#     medido -- as duas montam o MESMO ConfigMap "langgraph-app", criado por
+#     fase2/20-langgraph.yaml. Custa dois pods de ~3 m de CPU e 132 MiB,
+#     medidos na Fase H.
+#
+# DEPENDENCIA: o ConfigMap langgraph-app tem de existir. Ele vem de
+# fase2/20-langgraph.yaml, que precisa ser aplicado antes -- este arquivo NAO
+# duplica o codigo do app de proposito, para nao haver duas copias do app
+# divergindo em silencio.
+#
+# O node5 passa a ter: o root do 30B (1000 m de request), o n8n (100 m), o
+# langgraph antigo (100 m) e estes dois (100 m cada) = 1.400 m de 2 vCPU
+# pedidos. Cabe no allocatable de um r5.large (~1.930 m), e sao requests, nao
+# limites. O langgraph antigo fica porque e ele que aponta para o Service
+# "motor" generico, usado pelas fases anteriores e pela rodada do teto
+# (gpt-oss-120b, que roda sozinho).
+#
+# Sobre MOTOR_MODELO: o llama-server IGNORA o nome do modelo no pedido -- a
+# Fase G rodou inteira com o alias "qwen3-1.7b" no motor e "qwen2.5-0.5b" no
+# cliente. Aqui vai o nome certo so por clareza.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: langgraph-rapido
+  namespace: llm
+  labels: { app: langgraph-rota, motor: rapido }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: langgraph-rota, motor: rapido }
+  template:
+    metadata:
+      labels: { app: langgraph-rota, motor: rapido }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node5
+      containers:
+        - name: api
+          # Tag e nao digest, como no langgraph da fase2: o que precisa ser
+          # reproduzivel aqui sao as DEPENDENCIAS, fixadas no pip abaixo. No
+          # motor o digest importa porque e o binario que produz as medicoes.
+          image: python:3.12-slim
+          workingDir: /app
+          env:
+            - { name: PYTHONPATH,       value: /app }
+            - { name: PYTHONUNBUFFERED, value: "1" }
+            # Rota sincrona: replicas do Qwen3-1.7B, uma por no.
+            - { name: MOTOR_BASE_URL,   value: "http://motor-rapido:8080/v1" }
+            - { name: MOTOR_MODELO,     value: "qwen3-1.7b" }
+            # O langchain-openai aborta um stream que fique 120 s sem chunk, e
+            # em CPU isso e cedo demais: na rota assincrona o prefill de uma
+            # pagina leva 1 min 12 s ANTES do primeiro token. 1800 s em vez de
+            # desligar, para continuar pegando conexao morta.
+            #
+            # Na rota sincrona quem protege de verdade e o timeout de 60 s do
+            # no HTTP do n8n: numa rota em que alguem espera, desistir rapido e
+            # a feature.
+            - { name: LANGCHAIN_OPENAI_STREAM_CHUNK_TIMEOUT_S, value: "1800" }
+          command: ["sh", "-c"]
+          args:
+            - >
+              pip install --no-cache-dir --quiet
+              langgraph==1.2.24
+              langchain-openai==1.8.5
+              fastapi==0.165.0
+              "uvicorn[standard]==0.54.0"
+              && exec uvicorn app:api --host 0.0.0.0 --port 8000
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            # O pip install leva ~1-2 min na primeira subida.
+            failureThreshold: 30
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits:   { memory: 1Gi }
+          volumeMounts:
+            - { name: app, mountPath: /app }
+      volumes:
+        - name: app
+          # O MESMO ConfigMap do langgraph da fase2. Uma copia do codigo, dois
+          # destinos.
+          configMap: { name: langgraph-app }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: langgraph-rapido
+  namespace: llm
+spec:
+  selector: { app: langgraph-rota, motor: rapido }
+  ports:
+    - { name: http, port: 8000, targetPort: http }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: langgraph-esperto
+  namespace: llm
+  labels: { app: langgraph-rota, motor: esperto }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: langgraph-rota, motor: esperto }
+  template:
+    metadata:
+      labels: { app: langgraph-rota, motor: esperto }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node5
+      containers:
+        - name: api
+          # Tag e nao digest, como no langgraph da fase2: o que precisa ser
+          # reproduzivel aqui sao as DEPENDENCIAS, fixadas no pip abaixo. No
+          # motor o digest importa porque e o binario que produz as medicoes.
+          image: python:3.12-slim
+          workingDir: /app
+          env:
+            - { name: PYTHONPATH,       value: /app }
+            - { name: PYTHONUNBUFFERED, value: "1" }
+            # Rota assincrona: Qwen3-30B-A3B em tensor paralelo, 4 nos.
+            - { name: MOTOR_BASE_URL,   value: "http://motor-esperto:8080/v1" }
+            - { name: MOTOR_MODELO,     value: "qwen3-30b-a3b" }
+            # O langchain-openai aborta um stream que fique 120 s sem chunk, e
+            # em CPU isso e cedo demais: na rota assincrona o prefill de uma
+            # pagina leva 1 min 12 s ANTES do primeiro token. 1800 s em vez de
+            # desligar, para continuar pegando conexao morta.
+            #
+            # Na rota sincrona quem protege de verdade e o timeout de 60 s do
+            # no HTTP do n8n: numa rota em que alguem espera, desistir rapido e
+            # a feature.
+            - { name: LANGCHAIN_OPENAI_STREAM_CHUNK_TIMEOUT_S, value: "1800" }
+          command: ["sh", "-c"]
+          args:
+            - >
+              pip install --no-cache-dir --quiet
+              langgraph==1.2.24
+              langchain-openai==1.8.5
+              fastapi==0.165.0
+              "uvicorn[standard]==0.54.0"
+              && exec uvicorn app:api --host 0.0.0.0 --port 8000
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            # O pip install leva ~1-2 min na primeira subida.
+            failureThreshold: 30
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits:   { memory: 1Gi }
+          volumeMounts:
+            - { name: app, mountPath: /app }
+      volumes:
+        - name: app
+          # O MESMO ConfigMap do langgraph da fase2. Uma copia do codigo, dois
+          # destinos.
+          configMap: { name: langgraph-app }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: langgraph-esperto
+  namespace: llm
+spec:
+  selector: { app: langgraph-rota, motor: esperto }
+  ports:
+    - { name: http, port: 8000, targetPort: http }

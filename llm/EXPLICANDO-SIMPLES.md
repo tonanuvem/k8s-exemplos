@@ -233,12 +233,13 @@ Então a previsão virou duas vezes neste plano, e as duas vezes por causa do
 | | tensor paralelo | pipeline paralelo |
 | :--- | ---: | ---: |
 | máquinas para a caixinha | **4** | **5** (4 pedaços + 1 maestro) |
-| sobra para o balcão | 3 cópias | **2 cópias** |
+| sobra para o balcão | **2 cópias** | **1 cópia** |
 
-**Escolher pipeline para a caixinha custa uma cópia do balcão.** O PP precisa
-de uma máquina extra só para ser o maestro que organiza os pedaços, e nós só
-temos 7. Não é detalhe de configuração: é uma pessoa a menos atendendo no
-balcão, onde tem gente esperando de verdade.
+**Escolher pipeline para a caixinha corta o balcão pela metade.** O PP precisa
+de uma máquina extra só para ser o maestro que organiza os pedaços, e são
+**seis** máquinas de trabalho — a sétima, o chefe do cluster, não atende
+ninguém de propósito. Não é detalhe de configuração: é metade do atendimento
+do balcão, onde tem gente esperando de verdade.
 
 ### A previsão, registrada antes de medir
 
