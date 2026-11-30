@@ -68,8 +68,19 @@ subir_ranks() {
   done
   kubectl apply -f "$HOME/faseH/50-gptoss.yaml"
   kubectl apply -f "$HOME/faseH/55-rota-teto.yaml"
-  diz "esperando o motor carregar 59 GiB pelos ranks (previsto ~10 min)"
-  kubectl -n $NS rollout status deploy/motor-fase-h --timeout=2400s
+  diz "esperando o motor carregar 59 GiB pelos ranks (medido: 16 min 56 s)"
+  # NAO usa "rollout status": ele reporta o progressDeadlineSeconds do
+  # Deployment, nao o que passamos em --timeout. Com o padrao de 600 s ele
+  # devolvia "exceeded its progress deadline" aos 10 min, e o set -e matava a
+  # fase com o motor a caminho. O manifest agora traz 2700 s, mas esperar pela
+  # READINESS direto nao depende desse acerto.
+  for i in $(seq 1 180); do
+    PRONTOS=$(kubectl -n $NS get deploy motor-fase-h \
+              -o jsonpath='{.status.readyReplicas}' 2>/dev/null)
+    [ "$PRONTOS" = "1" ] && break
+    sleep 15
+  done
+  test "$PRONTOS" = "1" || { echo "ABORTANDO: motor nao ficou pronto"; exit 1; }
   kubectl -n $NS rollout status deploy/langgraph-teto --timeout=900s
   diz "motor e rota no ar"
 }

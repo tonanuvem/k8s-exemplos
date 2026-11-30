@@ -26,6 +26,15 @@ metadata:
 spec:
   replicas: 1
   strategy: { type: Recreate }
+  # MEDIDO em 30/11/2026: carregar os 59 GiB pelos seis ranks levou
+  # 16 min 56 s ("model loaded" no log do llama-server). O padrao do
+  # progressDeadlineSeconds e 600 s, entao o Deployment se declarava FALHO aos
+  # 10 min -- com o pod subindo normalmente e ficando pronto depois. Quem
+  # esperava por "kubectl rollout status" recebia
+  # "exceeded its progress deadline" e, com set -e, abortava a fase inteira
+  # 7 min antes de o motor estar no ar. O readinessProbe ja tolerava 40 min
+  # (initialDelay 60 + 240 x 10 s); era o Deployment que nao.
+  progressDeadlineSeconds: 2700
   selector:
     matchLabels: { app: motor, fase: h }
   template:
