@@ -78,6 +78,14 @@ data:
     class Estado(TypedDict, total=False):
         prompt: str
         formato: str
+        # contexto PRECISA estar declarado aqui.
+        #
+        # O StateGraph do LangGraph usa o TypedDict como FILTRO, nao como
+        # documentacao: chave que o no devolve e o esquema nao declara e
+        # DESCARTADA em silencio. Na primeira corrida o no "buscar" devolveu
+        # contexto, o esquema nao o tinha, e o no "gerar" morreu com
+        # KeyError: 'contexto' -- depois de a busca ja ter sido paga.
+        contexto: str
         resposta: str
         raciocinio: str
         ttft_s: float

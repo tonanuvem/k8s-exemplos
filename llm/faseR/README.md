@@ -1,5 +1,9 @@
 # Fase R-1 — o orçamento de contexto, medido
 
+
+> **A Fase R-2 (RAG de verdade, com embedder e busca) esta em
+> [`README-R2.md`](README-R2.md).** Esta pagina e a R-1: o orcamento de
+> contexto, medido sem infraestrutura nova.
 **A pergunta:** quantas páginas o RAG consegue consumir num tempo viável.
 
 **Ela não é sobre a janela de contexto do modelo.** É sobre o **prefill**, que

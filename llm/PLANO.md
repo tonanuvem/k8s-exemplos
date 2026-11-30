@@ -23,6 +23,8 @@ escrita depois do resultado.
 | como prever o custo de um modelo? | pela régua de **parâmetros ativos** — 5 acertos em 5, agora testada até **14B ativos** (erro de 1,4%) | [Fase E](faseE/README.md), [Fase Q](faseQ/README.md) |
 | modelo denso maior é melhor? | **não** — o `Qwen3-4B` empata com o `Qwen3-14B` (0,82) e é 3× mais rápido; e o `30B-A3B`, com **3B ativos**, bate os dois | [Fase Q](faseQ/README.md) |
 | vale distribuir nesta faixa? | **não** — o TP de 4 nós do `30B` custa 3,1× um nó só do `14B` para empatar | [Fase Q](faseQ/README.md) |
+| o que conserta alucinação factual? | **RAG, e só** — 1,7 GB com busca acerta onde 59 GiB sem busca inventa; tamanho não conserta e few-shot não conserta | [R-2](faseR/README-R2.md), [O](faseO/README.md), [T](faseT/README.md) |
+| quanto custa o RAG? | a **busca custa 1 ms**; o custo é o contexto recuperado entrando no prefill | [R-2](faseR/README-R2.md) |
 
 ---
 

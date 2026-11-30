@@ -1,0 +1,62 @@
+
+######## subindo o embedder (Qwen3-Embedding-0.6B, 609,5 MiB) e o RAG -- 2026-11-30T21:31:13Z
+deployment.apps/embedder created
+service/embedder created
+configmap/langgraph-rag-app created
+configmap/corpus-aurora created
+deployment.apps/langgraph-rag created
+service/langgraph-rag created
+esperando embedder...
+esperando langgraph-rag...
+
+######## no ar -- custo de indexar o corpus: -- 2026-11-30T21:32:04Z
+{"ok":true,"trechos":7,"indexar_s":18.913,"motor":"http://motor-rapido:8080/v1","embedder":"http://embedder:8080/v1"}
+
+######## FASE R-2: as 3 perguntas no Qwen3-1.7B COM RAG -- 2026-11-30T21:32:07Z
+  rag-01   rag=None   ttft=None    relogio=3s  trechos=None
+  rag-02   rag=None   ttft=None    relogio=3s  trechos=None
+  rag-03   rag=None   ttft=None    relogio=3s  trechos=None
+
+######## avaliando -- 2026-11-30T21:32:16Z
+
+escrito: resultados.csv, resultados.md, consolidado.jsonl em /home/ec2-user/resultados-fase-R2
+# Fase I -- indicadores
+
+3 respostas avaliadas, 1 motores, 1 rota(s).
+Campo vazio = nao avaliado. Nunca preenchido por conta.
+
+## Rota sincrona (chatbot) -- o usuario espera
+
+SLA proposto: TTFT <= 5 s e p95 do relogio <= 30 s.
+
+| motor | n | V1 TTFT | V2 prefill | V3 tok/s | V4 relogio | V7 pior | V7 p95 | SLA |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
+| rag_rapido | 3 |  s |  ms/tok |  | 3 s | 3 s | 3 s | fora |
+
+## Qualidade
+
+| motor | rota | n | Q1 objetivo | Q2 gabarito | Q3 sem erro | Q4 formato | Q5 fidelidade | mordeu armadilha | Q6 saudavel | **nota** |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| rag_rapido | sincrona | 3 | 0 | 0 | 1 |  |  |  |  | **0.24** |
+
+### Pergunta por pergunta (Q1 objetivo)
+
+| pergunta | mecanismo | rag_rapido |
+| :--- | :--- | ---: |
+| rag-01 | resposta_exata | errou |
+| rag-02 | resposta_exata | errou |
+| rag-03 |  | sem Q1 |
+
+Com 5 perguntas por rota, UMA resposta vale 20 pontos: esta bateria
+detecta diferenca grande e NAO ordena modelos proximos. Diferenca de
+uma pergunta le-se como empate.
+
+
+## Guardas
+
+- respostas com raciocinio vazado (deveria ser 0): **0**
+- respostas com erro registrado: **0**
+- Q1 nao avaliado (mecanismo existe mas nao deu para rodar): **0**
+- notas PARCIAIS (faltou um indicador aplicavel, nao comparaveis com nota completa): **0**
+
+######## FASE R-2 terminou -- 2026-11-30T21:32:16Z
