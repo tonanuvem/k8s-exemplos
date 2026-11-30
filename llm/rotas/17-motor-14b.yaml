@@ -1,0 +1,196 @@
+# FASE Q -- Qwen3-14B: a regua de parametros ATIVOS acima de 5,1B.
+#
+# POR QUE ESTE MODELO, E NAO OUTRO
+#
+# A regua deste projeto -- "a velocidade de geracao em CPU segue os
+# parametros ATIVOS, nao o tamanho do arquivo" -- foi ajustada em seis
+# medicoes, e a MAIOR delas tem 5,1B ativos (gpt-oss-120b). Acima disso ela
+# nunca foi testada. O Qwen3-14B e denso: 14B de arquivo e 14B ativos, 2,7x o
+# maior ponto da regua, num no so e sem topologia distribuida para contaminar.
+#
+# E a Fase O deu um segundo motivo: o Qwen3-30B-A3B (3B ativos) tirou 0,84 na
+# rota assincrona. O 14B tem quase 5x mais ativos que ele e cabe em UM no
+# contra os quatro do TP. Se ele empatar em qualidade, o arranjo distribuido
+# perde a justificativa nesta faixa.
+#
+# PREVISAO REGISTRADA (antes de medir): k ~ 13,8 para um no, entao
+# 13,8 / 14 = 1,0 tok/s, faixa de 1,0 a 1,1.
+#
+# POR QUE O node1
+#
+# Os node1..node4 tem um disco /models SEPARADO de 10 GB (9,8 GiB livres) --
+# nada a ver com os 80 GB do node5/node6. O arquivo tem 8,38 GiB: cabe no
+# node1, node2 ou node3 com ~1,4 GiB de folga. NAO cabe no node4, que ja
+# hospeda o Qwen3-1.7B e tem 8,8 GiB livres.
+#
+# POR QUE -c 8192 E NAO 16384
+#
+# 40 camadas x 8 cabecas KV x 128 de dimensao x 2 (K e V) x 2 bytes = ~160
+# KiB por token. Em 16.384 tokens sao 2,56 GiB de KV sobre 8,38 GiB de pesos;
+# em 8.192, 1,28 GiB. Os prompts desta bateria nao passam de ~800 tokens, e
+# 13 GiB de limite num r5.large de 16 GiB nao deixa margem para o excesso.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: motor-14b
+  namespace: llm
+  labels: { app: motor-rota, rota: quatorze }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: motor-rota, rota: quatorze }
+  template:
+    metadata:
+      labels: { app: motor-rota, rota: quatorze }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node1
+      initContainers:
+        - name: baixar-modelo
+          image: curlimages/curl:8.11.1
+          securityContext: { runAsUser: 1000, runAsGroup: 1000 }
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              D=/models/gguf
+              A="$D/Qwen3-14B-Q4_K_M.gguf"
+              ESPERADO=9001752960
+              mkdir -p "$D"
+              # 8,38 GiB num disco de 9,8 GiB livres: imprime o espaco ANTES,
+              # porque um disco cheio no meio do download deixa arquivo
+              # truncado e o -C - retomaria a partir do truncado.
+              df -h /models
+              ATUAL=$(stat -c %s "$A" 2>/dev/null || echo 0)
+              if [ "$ATUAL" = "$ESPERADO" ]; then
+                echo "ja baixado neste no: $ATUAL bytes"; exit 0
+              fi
+              echo "baixando no no local (atual: $ATUAL de $ESPERADO)..."
+              curl -fsSL -C - -o "$A" \
+                https://huggingface.co/Qwen/Qwen3-14B-GGUF/resolve/main/Qwen3-14B-Q4_K_M.gguf
+              FINAL=$(stat -c %s "$A")
+              test "$FINAL" = "$ESPERADO" || { echo "tamanho errado: $FINAL"; exit 1; }
+              echo "ok: $FINAL bytes"
+              df -h /models
+          volumeMounts:
+            - { name: models, mountPath: /models }
+        - name: baixar-binarios
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - >
+              cd /opt/llama &&
+              curl -sL https://github.com/ggml-org/llama.cpp/releases/download/b12818/llama-b12818-bin-ubuntu-x64.tar.gz
+              | tar xz --strip-components=1 &&
+              test -x llama-server && test -f libggml-rpc.so
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+      containers:
+        - name: llama-server
+          image: ghcr.io/ggml-org/llama.cpp:server@sha256:535b0b2eb8e184668698ebe8204f86ed5e57825965fc5b81b9992c556822e6b9
+          command: ["/opt/llama/llama-server"]
+          args:
+            - "--host"
+            - "0.0.0.0"
+            - "--port"
+            - "8080"
+            - "-m"
+            - "/models/gguf/Qwen3-14B-Q4_K_M.gguf"
+            - "--alias"
+            - "qwen3-14b"
+            - "-c"
+            - "8192"
+            - "-t"
+            - "2"
+          env:
+            - { name: LD_LIBRARY_PATH, value: /opt/llama }
+          ports:
+            - { name: http, containerPort: 8080 }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            failureThreshold: 90
+          resources:
+            requests: { cpu: 1000m, memory: 2Gi }
+            limits:   { memory: 13Gi }
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+            - { name: models, mountPath: /models }
+      volumes:
+        - name: bin
+          emptyDir: {}
+        - name: models
+          hostPath: { path: /models, type: Directory }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: motor-14b
+  namespace: llm
+spec:
+  selector: { app: motor-rota, rota: quatorze }
+  ports:
+    - { name: http, port: 8080, targetPort: http }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: langgraph-14b
+  namespace: llm
+  labels: { app: langgraph-rota, motor: quatorze }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: langgraph-rota, motor: quatorze }
+  template:
+    metadata:
+      labels: { app: langgraph-rota, motor: quatorze }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node5
+      containers:
+        - name: api
+          image: python:3.12-slim
+          workingDir: /app
+          env:
+            - { name: PYTHONPATH,       value: /app }
+            - { name: PYTHONUNBUFFERED, value: "1" }
+            - { name: MOTOR_BASE_URL,   value: "http://motor-14b:8080/v1" }
+            - { name: MOTOR_MODELO,     value: "qwen3-14b" }
+            - { name: LANGCHAIN_OPENAI_STREAM_CHUNK_TIMEOUT_S, value: "1800" }
+          command: ["sh", "-c"]
+          args:
+            - >
+              pip install --no-cache-dir --quiet
+              langgraph==1.2.24
+              langchain-openai==1.8.5
+              fastapi==0.165.0
+              "uvicorn[standard]==0.54.0"
+              && exec uvicorn app:api --host 0.0.0.0 --port 8000
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 30
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits:   { memory: 1Gi }
+          volumeMounts:
+            - { name: app, mountPath: /app }
+      volumes:
+        - name: app
+          configMap: { name: langgraph-app }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: langgraph-14b
+  namespace: llm
+spec:
+  selector: { app: langgraph-rota, motor: quatorze }
+  ports:
+    - { name: http, port: 8000, targetPort: http }

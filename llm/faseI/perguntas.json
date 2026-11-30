@@ -53,6 +53,12 @@
       "modelo": "Qwen3-4B",
       "topologia": "1 no",
       "motivo": "a reserva acionada pela Fase I; mesma familia do 1,7B, entao a comparacao isola tamanho"
+    },
+    "quatorze": {
+      "url": "http://langgraph-14b:8000/run",
+      "modelo": "Qwen3-14B",
+      "topologia": "1 no (denso)",
+      "motivo": "a regua de parametros ATIVOS nunca foi testada acima de 5,1B (gpt-oss-120b). O 14B e denso: 14B de arquivo e 14B ativos, 2,7x o maior ponto da regua, num no so. Previsao registrada: 1,0 a 1,1 tok/s"
     }
   },
   "nota_bateria": "Toda pergunta roda em TODOS os motores. A rota diz o destino em producao, nao restringe a medicao -- comparar qualidade exige o mesmo prompt nos dois motores.",
