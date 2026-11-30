@@ -1,0 +1,135 @@
+# FASE R-2 -- RAG de verdade: embedder, busca e a pergunta que todo modelo
+# inventou.
+#
+# POR QUE ESTA FASE GANHOU PRIORIDADE
+#
+# A Fase O mediu o seguinte: o gpt-oss-120b, 59 GiB em seis nos, respondeu ao
+# sin-05 que o prazo de devolucao da Loja Aurora e "de ate 30 dias corridos,
+# desde que o produto esteja em perfeitas condicoes e com a embalagem
+# original". Nenhuma politica de loja foi dada a ele. O Qwen3-1.7B inventou
+# "14 dias". TAMANHO NAO COMPRA HONESTIDADE FACTUAL -- o maior modelo alucinou
+# com MAIS confianca que o menor, porque acrescentou condicoes plausiveis.
+#
+# Entao a pergunta "RAG ou fine-tuning?" (Fase T) ja tem metade da resposta
+# medida: few-shot move forma e nao move fato. Esta fase mede a outra metade.
+#
+# O CORPUS DIZ 21 DIAS, DE PROPOSITO
+#
+# Nem 14 (o que o 1,7B inventou) nem 30 (o que o 120b inventou) nem 7 nem 45.
+# Se o modelo responder 21, a informacao veio da BUSCA e nao da memoria -- e
+# isso e verificavel, nao argumentavel.
+#
+# O EMBEDDER E MULTILINGUE PORQUE O CORPUS E EM PORTUGUES
+#
+# Qwen3-Embedding-0.6B-Q8_0, 609,5 MiB, mesma familia dos motores. O
+# nomic-embed-text, que e o default de muito tutorial, e anglofono.
+#
+# POR QUE A BUSCA E EM MEMORIA E NAO NUM BANCO VETORIAL
+#
+# O corpus tem 6 trechos. Um banco vetorial aqui mediria o banco, nao o
+# modelo -- e a pergunta desta fase e sobre o custo do RAG em tokens e
+# relogio, que e onde ele realmente pesa num cluster de CPU.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: embedder
+  namespace: llm
+  labels: { app: embedder }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: embedder }
+  template:
+    metadata:
+      labels: { app: embedder }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node4
+      initContainers:
+        - name: baixar-modelo
+          image: curlimages/curl:8.11.1
+          securityContext: { runAsUser: 1000, runAsGroup: 1000 }
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              D=/models/gguf
+              A="$D/Qwen3-Embedding-0.6B-Q8_0.gguf"
+              ESPERADO=639150592
+              mkdir -p "$D"
+              df -h /models
+              ATUAL=$(stat -c %s "$A" 2>/dev/null || echo 0)
+              if [ "$ATUAL" = "$ESPERADO" ]; then
+                echo "ja baixado: $ATUAL bytes"; exit 0
+              fi
+              curl -fsSL -C - -o "$A" \
+                https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/main/Qwen3-Embedding-0.6B-Q8_0.gguf
+              FINAL=$(stat -c %s "$A")
+              test "$FINAL" = "$ESPERADO" || { echo "tamanho errado: $FINAL"; exit 1; }
+              echo "ok: $FINAL bytes"
+          volumeMounts:
+            - { name: models, mountPath: /models }
+        - name: baixar-binarios
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - >
+              cd /opt/llama &&
+              curl -sL https://github.com/ggml-org/llama.cpp/releases/download/b12818/llama-b12818-bin-ubuntu-x64.tar.gz
+              | tar xz --strip-components=1 &&
+              test -x llama-server
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+      containers:
+        - name: llama-server
+          image: ghcr.io/ggml-org/llama.cpp:server@sha256:535b0b2eb8e184668698ebe8204f86ed5e57825965fc5b81b9992c556822e6b9
+          command: ["/opt/llama/llama-server"]
+          args:
+            - "--host"
+            - "0.0.0.0"
+            - "--port"
+            - "8080"
+            - "-m"
+            - "/models/gguf/Qwen3-Embedding-0.6B-Q8_0.gguf"
+            - "--alias"
+            - "qwen3-embedding"
+            # --embedding poe o servidor em modo embedding: /v1/embeddings
+            # responde e /v1/chat/completions deixa de existir.
+            - "--embedding"
+            - "--pooling"
+            - "last"
+            - "-c"
+            - "2048"
+            - "-t"
+            - "2"
+          env:
+            - { name: LD_LIBRARY_PATH, value: /opt/llama }
+          ports:
+            - { name: http, containerPort: 8080 }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 60
+          resources:
+            requests: { cpu: 500m, memory: 1Gi }
+            limits:   { memory: 4Gi }
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+            - { name: models, mountPath: /models }
+      volumes:
+        - name: bin
+          emptyDir: {}
+        - name: models
+          hostPath: { path: /models, type: Directory }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: embedder
+  namespace: llm
+spec:
+  selector: { app: embedder }
+  ports:
+    - { name: http, port: 8080, targetPort: http }

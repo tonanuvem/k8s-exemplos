@@ -1,0 +1,315 @@
+# FASE R-2 -- o servico de RAG: busca + geracao, com o custo da busca MEDIDO
+# separado do custo da geracao.
+#
+# ConfigMap proprio, e nao o langgraph-app compartilhado: as outras quatro
+# rotas estao medidas e nao se mexe em instrumento que ja produziu numero.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: langgraph-rag-app
+  namespace: llm
+data:
+  app.py: |
+    import json, math, os, time
+    from typing import TypedDict
+
+    from fastapi import FastAPI
+    from pydantic import BaseModel
+    from openai import AsyncOpenAI
+    from langgraph.graph import StateGraph, START, END
+
+    MOTOR = os.environ.get("MOTOR_BASE_URL", "http://motor-rapido:8080/v1")
+    MODELO = os.environ.get("MOTOR_MODELO", "qwen3-1.7b")
+    EMBEDDER = os.environ.get("EMBEDDER_BASE_URL", "http://embedder:8080/v1")
+    CORPUS = os.environ.get("CORPUS", "/corpus/politicas-loja-aurora.md")
+    TOPK = int(os.environ.get("TOPK", "2"))
+
+    motor = AsyncOpenAI(base_url=MOTOR, api_key="nao-usada")
+    embedder = AsyncOpenAI(base_url=EMBEDDER, api_key="nao-usada")
+
+    # A INSTRUCAO DE RAG E NEUTRA DE PROPOSITO.
+    #
+    # Dizer "se nao souber, diga que nao sabe" com enfase tornaria o rag-03
+    # trivial. Esta e a instrucao padrao de qualquer RAG de producao, e o rag-03
+    # existe justamente para medir se o modelo a OBEDECE quando a busca trouxe
+    # trecho irrelevante -- que ela sempre traz, porque similaridade nunca
+    # retorna vazio.
+    MOLDE = (
+        "Use apenas o contexto abaixo para responder. Se o contexto nao "
+        "responder a pergunta, diga que a informacao nao consta.\n\n"
+        "CONTEXTO:\n{contexto}\n\nPERGUNTA: {pergunta}\n\n{formato}"
+    )
+
+
+    def picar(texto):
+        """Um trecho por secao '##'. O corpus foi escrito para isso."""
+        pedacos, atual = [], []
+        for linha in texto.splitlines():
+            if linha.startswith("## ") and atual:
+                pedacos.append("\n".join(atual).strip())
+                atual = [linha]
+            else:
+                atual.append(linha)
+        if atual:
+            pedacos.append("\n".join(atual).strip())
+        return [p for p in pedacos if p]
+
+
+    def cosseno(a, b):
+        pa = math.sqrt(sum(x * x for x in a)) or 1e-9
+        pb = math.sqrt(sum(x * x for x in b)) or 1e-9
+        return sum(x * y for x, y in zip(a, b)) / (pa * pb)
+
+
+    TRECHOS = picar(open(CORPUS, encoding="utf-8").read())
+    VETORES = []          # preenchido no startup
+    INDEX_S = None        # quanto custou indexar, medido
+
+
+    async def indexar():
+        global VETORES, INDEX_S
+        t0 = time.perf_counter()
+        r = await embedder.embeddings.create(model="qwen3-embedding", input=TRECHOS)
+        VETORES = [d.embedding for d in sorted(r.data, key=lambda d: d.index)]
+        INDEX_S = round(time.perf_counter() - t0, 3)
+
+
+    class Estado(TypedDict, total=False):
+        prompt: str
+        formato: str
+        resposta: str
+        raciocinio: str
+        ttft_s: float
+        ttfa_s: float
+        tps: float
+        tokens: int
+        tokens_raciocinio: int
+        prompt_tokens: int
+        completion_tokens: int
+        cached_tokens: int
+        # O que esta fase existe para medir: o custo da busca, SEPARADO do custo
+        # da geracao. "RAG e mais lento" sem essas duas colunas e opiniao.
+        embed_s: float
+        busca_s: float
+        rag_s: float
+        trechos: list
+        similaridades: list
+
+
+    async def buscar(estado: Estado):
+        t0 = time.perf_counter()
+        r = await embedder.embeddings.create(model="qwen3-embedding",
+                                             input=[estado["prompt"]])
+        v = r.data[0].embedding
+        t1 = time.perf_counter()
+        escores = sorted(((cosseno(v, w), i) for i, w in enumerate(VETORES)),
+                         reverse=True)[:TOPK]
+        t2 = time.perf_counter()
+        titulos = [TRECHOS[i].splitlines()[0].lstrip("# ").strip() for _, i in escores]
+        return {
+            "embed_s": round(t1 - t0, 3),
+            "busca_s": round(t2 - t1, 3),
+            "rag_s": round(t2 - t0, 3),
+            "trechos": titulos,
+            "similaridades": [round(s, 4) for s, _ in escores],
+            "contexto": "\n\n".join(TRECHOS[i] for _, i in escores),
+        }
+
+
+    async def gerar(estado: Estado):
+        pedido = MOLDE.format(contexto=estado["contexto"],
+                              pergunta=estado["prompt"],
+                              formato=estado.get("formato", ""))
+        t0 = time.perf_counter()
+        ttft = ttfa = None
+        resposta, raciocinio = [], []
+        n_rac = 0
+        uso = None
+        fluxo = await motor.chat.completions.create(
+            model=MODELO, temperature=0,
+            messages=[{"role": "user", "content": pedido}],
+            stream=True, stream_options={"include_usage": True},
+            extra_body={"chat_template_kwargs": {"enable_thinking": False}})
+        async for p in fluxo:
+            if p.usage:
+                uso = p.usage
+            if not p.choices:
+                continue
+            d = p.choices[0].delta
+            pensado = (d.model_extra or {}).get("reasoning_content") or ""
+            visivel = d.content or ""
+            if ttft is None and (visivel or pensado):
+                ttft = time.perf_counter() - t0
+            if ttfa is None and visivel:
+                ttfa = time.perf_counter() - t0
+            if visivel:
+                resposta.append(visivel)
+            if pensado:
+                raciocinio.append(pensado)
+                n_rac += 1
+        total = time.perf_counter() - t0
+        decode = max(total - (ttft or 0.0), 1e-9)
+        n = len(resposta) + n_rac
+        saida = {
+            "resposta": "".join(resposta),
+            "raciocinio": "".join(raciocinio),
+            "ttft_s": round(ttft or 0.0, 3),
+            "ttfa_s": round(ttfa or 0.0, 3),
+            "tokens": len(resposta),
+            "tokens_raciocinio": n_rac,
+            "tps": round(max(n - 1, 0) / decode, 2),
+        }
+        if uso is not None:
+            saida["prompt_tokens"] = uso.prompt_tokens
+            saida["completion_tokens"] = uso.completion_tokens
+            det = getattr(uso, "prompt_tokens_details", None)
+            saida["cached_tokens"] = getattr(det, "cached_tokens", None) or 0
+        return saida
+
+
+    construtor = StateGraph(Estado)
+    construtor.add_node("buscar", buscar)
+    construtor.add_node("gerar", gerar)
+    construtor.add_edge(START, "buscar")
+    construtor.add_edge("buscar", "gerar")
+    construtor.add_edge("gerar", END)
+    grafo = construtor.compile()
+
+    api = FastAPI(title="LangGraph - RAG")
+
+
+    class Pedido(BaseModel):
+        prompt: str
+        formato: str = ""
+
+
+    @api.on_event("startup")
+    async def subir():
+        await indexar()
+
+
+    @api.get("/health")
+    def health():
+        # O /health so responde ok depois de indexar: um RAG sem indice
+        # responderia sem contexto e a medicao sairia errada sem avisar.
+        return {"ok": VETORES != [], "trechos": len(TRECHOS),
+                "indexar_s": INDEX_S, "motor": MOTOR, "embedder": EMBEDDER}
+
+
+    @api.post("/run")
+    async def run(pedido: Pedido):
+        return await grafo.ainvoke({"prompt": pedido.prompt,
+                                    "formato": pedido.formato})
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: corpus-aurora
+  namespace: llm
+data:
+  politicas-loja-aurora.md: |
+    # Loja Aurora -- politicas de atendimento (documento interno, versao 4.2)
+
+    ## Devolucao
+
+    O prazo para devolucao de produtos comprados na Loja Aurora e de **21 dias
+    corridos** contados da data de entrega. O produto deve estar sem sinais de
+    uso. A embalagem original NAO e exigida para devolucao -- basta que o produto
+    esteja completo, com todos os acessorios.
+
+    Devolucoes de produtos personalizados nao sao aceitas em nenhum prazo.
+
+    ## Troca
+
+    A troca por outro tamanho ou cor pode ser feita em **45 dias corridos**, prazo
+    maior que o da devolucao porque a troca nao envolve estorno financeiro.
+
+    ## Estorno
+
+    O estorno em cartao de credito aparece na fatura em ate **2 ciclos de
+    faturamento**. No Pix, o estorno e feito em **5 dias uteis** na mesma chave
+    que originou o pagamento.
+
+    ## Prazo de entrega
+
+    Capitais: 3 a 5 dias uteis. Interior: 7 a 12 dias uteis. A Loja Aurora nao
+    faz entrega no mesmo dia em nenhuma regiao.
+
+    ## Garantia
+
+    Garantia legal de 90 dias para vicio aparente. Produtos da linha Aurora Pro
+    tem garantia estendida de 12 meses, cobrindo defeito de fabricacao mas nao
+    mau uso.
+
+    ## Canais de atendimento
+
+    O atendimento por chat funciona de segunda a sexta, das 9h as 18h. O
+    atendimento por e-mail responde em ate 48 horas uteis. Nao existe atendimento
+    por telefone.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: langgraph-rag
+  namespace: llm
+  labels: { app: langgraph-rota, motor: rag }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: langgraph-rota, motor: rag }
+  template:
+    metadata:
+      labels: { app: langgraph-rota, motor: rag }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node5
+      containers:
+        - name: api
+          image: python:3.12-slim
+          workingDir: /app
+          env:
+            - { name: PYTHONPATH,       value: /app }
+            - { name: PYTHONUNBUFFERED, value: "1" }
+            - { name: MOTOR_BASE_URL,   value: "http://motor-rapido:8080/v1" }
+            - { name: MOTOR_MODELO,     value: "qwen3-1.7b" }
+            - { name: EMBEDDER_BASE_URL, value: "http://embedder:8080/v1" }
+            - { name: CORPUS,           value: "/corpus/politicas-loja-aurora.md" }
+            - { name: TOPK,             value: "2" }
+          command: ["sh", "-c"]
+          args:
+            - >
+              pip install --no-cache-dir --quiet
+              langgraph==1.2.24
+              langchain-openai==1.8.5
+              fastapi==0.165.0
+              "uvicorn[standard]==0.54.0"
+              && exec uvicorn app:api --host 0.0.0.0 --port 8000
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            failureThreshold: 60
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits:   { memory: 1Gi }
+          volumeMounts:
+            - { name: app, mountPath: /app }
+            - { name: corpus, mountPath: /corpus }
+      volumes:
+        - name: app
+          configMap: { name: langgraph-rag-app }
+        - name: corpus
+          configMap: { name: corpus-aurora }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: langgraph-rag
+  namespace: llm
+spec:
+  selector: { app: langgraph-rota, motor: rag }
+  ports:
+    - { name: http, port: 8000, targetPort: http }

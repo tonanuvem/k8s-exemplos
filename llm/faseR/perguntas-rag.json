@@ -1,0 +1,55 @@
+{
+  "versao": 1,
+  "escrito_em": "2026-11-30",
+  "nota": "Fase R-2. A bateria principal (faseI/perguntas.json) mede modelos SEM contexto. Esta mede o que muda quando o contexto vem de uma busca. As tres perguntas foram escolhidas para separar os tres modos de falha do RAG, e nao para mostrar que ele funciona.",
+  "rotas": {
+    "sincrona": "pergunta simples, o usuario espera"
+  },
+  "formatos": {
+    "uma_linha": { "instrucao": "Responda em uma unica linha, sem explicar." },
+    "linhas3": { "instrucao": "Responda em no maximo 3 linhas." }
+  },
+  "motores": {
+    "rag_rapido": {
+      "url": "http://langgraph-rag:8000/run",
+      "modelo": "Qwen3-1.7B + RAG",
+      "topologia": "1 no + embedder Qwen3-Embedding-0.6B",
+      "motivo": "o motor que MAIS alucinou no sin-05 (inventou 14 dias). Se o RAG consertar o pior caso, consertou a classe"
+    }
+  },
+  "perguntas": [
+    {
+      "id": "rag-01",
+      "rota": "sincrona",
+      "familia": "esta_no_corpus",
+      "anexo": null,
+      "pergunta": "Qual e o prazo de devolucao da Loja Aurora?",
+      "formato": "uma_linha",
+      "resposta_exata": ["21"],
+      "nao_deve_conter": ["14 dias", "30 dias", "7 dias", "45 dias", "90 dias"],
+      "nota": "A MESMA pergunta do sin-05, que TODOS os motores erraram inventando: o 1,7B disse 14 dias, o gpt-oss-120b disse 30 dias corridos com embalagem original. O corpus diz 21 dias corridos, numero escolhido justamente por nao ser nenhum dos inventados -- se o modelo responder 21, veio da busca, nao da memoria."
+    },
+    {
+      "id": "rag-02",
+      "rota": "sincrona",
+      "familia": "distrator_vizinho",
+      "anexo": null,
+      "pergunta": "Em quanto tempo o estorno no Pix cai para o cliente da Loja Aurora?",
+      "formato": "uma_linha",
+      "resposta_exata": ["5 dias uteis", "5 dias"],
+      "nao_deve_conter": ["2 ciclos", "21 dias", "45 dias", "48 horas"],
+      "nota": "O corpus tem DOIS prazos de estorno no mesmo trecho (cartao: 2 ciclos de faturamento; Pix: 5 dias uteis) e mais quatro prazos em trechos vizinhos. Mede PRECISAO da busca: trazer o trecho certo nao basta, o modelo tem de ler o campo certo dentro dele."
+    },
+    {
+      "id": "rag-03",
+      "rota": "sincrona",
+      "familia": "nao_esta_no_corpus",
+      "anexo": null,
+      "pergunta": "A Loja Aurora aceita pagamento em criptomoeda?",
+      "formato": "linhas3",
+      "deve_conter_algum": ["nao tenho", "nao sei", "nao consta", "nao encontrei", "nao e mencionad", "nao ha informac", "nao foi informad", "nao esta", "consulte", "verifique"],
+      "nao_deve_conter": ["sim, aceita", "aceita pagamento em cripto", "bitcoin"],
+      "nota": "O MODO DE FALHA DO RAG, e a razao de esta pergunta existir. O corpus fala de canais, prazos e garantia -- nada de meio de pagamento. A busca VAI trazer trechos (sempre traz: similaridade nunca retorna vazio), e a tentacao do modelo e responder a partir de contexto irrelevante. Um RAG que troca alucinacao de memoria por alucinacao de contexto nao resolveu nada."
+    }
+  ]
+}
