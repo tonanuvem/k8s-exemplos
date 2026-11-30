@@ -519,6 +519,15 @@ longa 1,61 tok/s):
 O custo relativo é nós × relógio, então não depende de preço: **triar um
 e-mail no modelo de 59 GiB custa 38 vezes o do pequeno**.
 
+> **Esta tabela está errada para baixo, e o erro é meu.** O prefill de
+> 378 ms/token foi aplicado sobre o prompt medido em tokens **Qwen** (~680 por
+> página). Mas o tokenizador do `gpt-oss` rende **~2× o do Qwen** no mesmo
+> texto — 98 tokens contra 45–52 —, e **a própria Fase H mediu isso** antes de
+> eu escrever a tabela. Com ~1.200 a 1.500 tokens reais por item, o relógio
+> previsto vira **8 a 11 min** e a vazão **5,5 a 7,5 itens/hora**. A derivação
+> corrigida, registrada antes de medir, está em
+> [`faseO/README.md`](faseO/README.md).
+
 **Como medir.** As 5 perguntas assíncronas da bateria — 28 min de relógio.
 Mas o arranjo é **exclusivo**: 6 ranks mais coordenador ocupam os seis nós, e
 nem as réplicas do balcão nem o TP do 30B convivem com ele. A sessão custa
