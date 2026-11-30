@@ -22,25 +22,45 @@ data:
 
     from fastapi import FastAPI
     from pydantic import BaseModel
-    from langchain_openai import ChatOpenAI
+    from openai import AsyncOpenAI
     from langgraph.graph import StateGraph, START, END
 
     BASE_URL = os.environ.get("MOTOR_BASE_URL", "http://motor:8080/v1")
     MODELO = os.environ.get("MOTOR_MODELO", "qwen2.5-0.5b")
 
+    # POR QUE O CLIENTE openai CRU, E NAO O ChatOpenAI DO LANGCHAIN
+    #
+    # MEDIDO em 30/11/2026, na Fase O: o langchain-openai 1.8.5 DESCARTA o
+    # campo "delta.reasoning_content" do streaming. Sondado no pod:
+    #
+    #   content = ''   additional_kwargs = {}   response_metadata = {...}
+    #
+    # O llama.cpp manda o raciocinio como chunk de streaming nesse campo (o
+    # comentario antigo daqui dizia que ele so vinha na resposta
+    # nao-streamada: vale para o Qwen3, nao para o gpt-oss). Resultado: no
+    # gpt-oss-120b, 74% dos tokens gerados -- 281 de 336 num item -- eram
+    # raciocinio que o LangGraph nao via, e o tokens_raciocinio registrava 0.
+    # Pior: o ttft_s passava a marcar prefill MAIS raciocinio, e no pag-02 85%
+    # dele era o modelo pensando. Dois indicadores com significado trocado.
+    #
+    # O grafo continua LangGraph; so a chamada ao motor deixa de passar por
+    # uma camada que joga campo fora. O cliente openai expoe o que o motor
+    # mandou em delta.model_extra, sem mapeamento no meio.
+    cliente = AsyncOpenAI(base_url=BASE_URL, api_key="nao-usada")
+
     # PENSAR = "true" mantem o raciocinio ligado (respostas melhores);
-    # "false" desliga, e e assim que se MEDE. Em modelo hibrido (Qwen3) o
-    # bloco de raciocinio e gerado antes da resposta e NAO aparece como chunk
-    # no streaming -- o llama.cpp so o devolve em reasoning_content na resposta
-    # nao-streamada. Resultado: com thinking ligado o TTFT medido inclui ~140
-    # tokens invisiveis e marca ~37 s, quando o prefill real do motor e ~1 s.
+    # "false" desliga, e e assim que se MEDE. Vale para modelo hibrido
+    # (Qwen3), que respeita enable_thinking no template. O gpt-oss IGNORA
+    # esse kwarg -- nele o controle e o reasoning_effort abaixo.
     PENSAR = os.environ.get("PENSAR", "false").lower() == "true"
 
-    extra = {} if PENSAR else {"chat_template_kwargs": {"enable_thinking": False}}
+    # RACIOCINIO_ESFORCO = low | medium | high, so para quem entende
+    # (gpt-oss). MEDIDO: com "low" o mesmo item gerou 56 tokens em vez de
+    # 105 e devolveu a MESMA resposta. E a unica alavanca que existe para o
+    # custo de raciocinio desse motor.
+    ESFORCO = os.environ.get("RACIOCINIO_ESFORCO", "").strip().lower()
 
-    # api_key e obrigatoria no cliente, mas o llama-server nao a usa.
-    llm = ChatOpenAI(base_url=BASE_URL, api_key="nao-usada",
-                     model=MODELO, temperature=0, extra_body=extra)
+    corpo_extra = {} if PENSAR else {"chat_template_kwargs": {"enable_thinking": False}}
 
     class Estado(TypedDict, total=False):
         prompt: str
@@ -52,33 +72,43 @@ data:
         tps: float
         tokens: int
         tokens_raciocinio: int
+        prompt_tokens: int
+        completion_tokens: int
+        cached_tokens: int
 
     def classificar(estado: Estado):
         # Model Routing do plano: hoje so rotula, mas e aqui que mais tarde
         # entra "simples -> 1 no / complexo -> cluster distribuido".
         return {"rota": "simples" if len(estado["prompt"]) < 200 else "complexo"}
 
-    def _raciocinio(pedaco):
-        # Modelos hibridos (Qwen3, por exemplo) geram um bloco de raciocinio
-        # ANTES da resposta. O llama.cpp o devolve em "reasoning_content",
-        # separado do "content" -- e o .content do LangChain nao o inclui.
-        # Ignorar isso faz o TTFT medir o bloco de raciocinio inteiro: medimos
-        # 36 s onde o prefill real do motor era 1,06 s.
-        extra = getattr(pedaco, "additional_kwargs", None) or {}
-        for chave in ("reasoning_content", "reasoning"):
-            valor = extra.get(chave)
-            if valor:
-                return valor
-        return ""
-
     async def gerar(estado: Estado):
         t0 = time.perf_counter()
-        ttft = None   # primeiro token de QUALQUER tipo -> custo de prefill
+        ttft = None   # primeiro token de QUALQUER tipo -> fim do prefill
         ttfa = None   # primeiro token VISIVEL -> latencia percebida
         resposta, raciocinio = [], []
-        async for p in llm.astream(estado["prompt"]):
-            visivel = p.content or ""
-            pensado = _raciocinio(p)
+        n_rac = 0
+        uso = None
+        opcoes = {}
+        if ESFORCO:
+            opcoes["reasoning_effort"] = ESFORCO
+        fluxo = await cliente.chat.completions.create(
+            model=MODELO, temperature=0,
+            messages=[{"role": "user", "content": estado["prompt"]}],
+            stream=True,
+            # include_usage conserta o V2 (prefill ms/token), que ficou VAZIO
+            # em todas as fases anteriores porque prompt_tokens vinha nulo. E
+            # traz cached_tokens, que mede o reuso de prefixo sem precisar ler
+            # o print_timing do llama-server.
+            stream_options={"include_usage": True},
+            extra_body=corpo_extra, **opcoes)
+        async for pedaco in fluxo:
+            if pedaco.usage:
+                uso = pedaco.usage
+            if not pedaco.choices:
+                continue
+            d = pedaco.choices[0].delta
+            pensado = (d.model_extra or {}).get("reasoning_content") or ""
+            visivel = d.content or ""
             if ttft is None and (visivel or pensado):
                 ttft = time.perf_counter() - t0
             if ttfa is None and visivel:
@@ -87,15 +117,20 @@ data:
                 resposta.append(visivel)
             if pensado:
                 raciocinio.append(pensado)
+                n_rac += 1
         total = time.perf_counter() - t0
         # TPS do decode: desconta o prefill, senao prompt longo mascara a
         # velocidade de geracao -- que e o que o projeto mede. Conta os tokens
         # de raciocinio: o motor gastou banda de memoria neles igual.
+        #
+        # A formula fica CONTANDO CHUNKS, identica a das fases anteriores, de
+        # proposito: trocar a formula junto com a correcao tornaria todo o
+        # historico incomparavel. Os numeros exatos do motor vao ao lado, em
+        # prompt_tokens / completion_tokens.
         decode = max(total - (ttft or 0.0), 1e-9)
         n_resp = len(resposta)
-        n_rac = len(raciocinio)
         n = n_resp + n_rac
-        return {
+        prontos = {
             "resposta": "".join(resposta),
             "raciocinio": "".join(raciocinio),
             "ttft_s": round(ttft or 0.0, 3),
@@ -104,6 +139,12 @@ data:
             "tokens_raciocinio": n_rac,
             "tps": round(max(n - 1, 0) / decode, 2),
         }
+        if uso is not None:
+            prontos["prompt_tokens"] = uso.prompt_tokens
+            prontos["completion_tokens"] = uso.completion_tokens
+            det = getattr(uso, "prompt_tokens_details", None)
+            prontos["cached_tokens"] = getattr(det, "cached_tokens", None) or 0
+        return prontos
 
     construtor = StateGraph(Estado)
     construtor.add_node("classificar", classificar)
