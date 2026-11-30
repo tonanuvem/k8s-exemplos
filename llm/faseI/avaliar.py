@@ -68,15 +68,42 @@ def _bool_de(v):
     return None
 
 
+def _numero(v):
+    """float se o valor for numerico em qualquer notacao comum, senao None."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return float(v)
+    t = re.sub(r"[^\d,.\-]", "", str(v))
+    if not re.search(r"\d", t):
+        return None
+    if "," in t and "." in t:       # 1.234,56
+        t = t.replace(".", "").replace(",", ".")
+    elif "," in t:                  # 179,70
+        t = t.replace(",", ".")
+    try:
+        return float(t)
+    except Exception:
+        return None
+
+
 def valor_igual(esperado, atual):
     """Compara rotulo esperado com o que o modelo devolveu.
 
     - booleano compara como booleano ("true", "sim", True sao o mesmo);
-    - o resto compara so por alfanumericos, entao "R$ 179,70", "179.70" e
-      "179,70" batem, e "e-mail" bate com "email".
+    - NUMERO compara como numero. Sem isto o avaliador marcava erro do MODELO
+      onde o erro era do comparador: o Qwen3-30B-A3B devolveu 179.7 onde o
+      gabarito dizia "179,70", e a comparacao por alfanumericos lia "1797" e
+      "17970" como diferentes. Foi pego olhando a resposta crua, nao a tabela;
+      e a razao de o avaliador guardar a resposta inteira.
+    - o resto compara so por alfanumericos, entao "R$ 179,70" bate com
+      "179,70", e "e-mail" bate com "email".
     """
     if isinstance(esperado, bool):
         return _bool_de(atual) is esperado
+    ne, na = _numero(esperado), _numero(atual)
+    if ne is not None and na is not None:
+        return abs(ne - na) < 1e-9
     e, a = _so_alnum(esperado), _so_alnum(atual)
     return bool(e) and (e == a or e in a)
 
