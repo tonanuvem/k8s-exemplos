@@ -1,0 +1,19 @@
+{
+  "fase": "I",
+  "pergunta_id": "pag-03",
+  "rota": "assincrona",
+  "anexo": "anexos/comentarios-rede.md",
+  "motor": "esperto",
+  "modelo": "Qwen3-30B-A3B",
+  "topologia": "TP (distributed-llama), 4 nos",
+  "resposta": "O aplicativo fecha sozinho ao abrir a aba de pedidos, especialmente em iPhone 13 com versão atualizada.  \nA busca por produtos, antes instável, melhorou após a atualização, mas o filtro de tamanho ainda causa confusão.  \nNão há menção a outros problemas técnicos além desses dois.",
+  "raciocinio": "",
+  "prompt_tokens": null,
+  "ttft_s": 102.648,
+  "tps": 4.86,
+  "tokens": 70,
+  "tokens_raciocinio": 0,
+  "relogio_s": 119,
+  "iniciado_em": "2026-11-30T00:24:58+00:00",
+  "erro": null
+}

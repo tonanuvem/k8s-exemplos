@@ -1,0 +1,224 @@
+{
+  "itens": [
+    {
+      "pergunta_id": "sin-01",
+      "rota": "sincrona",
+      "anexo": null,
+      "motor": "esperto",
+      "modelo": "Qwen3-30B-A3B",
+      "topologia": "TP (distributed-llama), 4 nos",
+      "url": "http://langgraph-esperto:8000/run",
+      "prompt": "Quanto e 15% de 80?\n\nResponda em uma linha, sem explicar. /no_think",
+      "arquivo_saida": "/home/ec2-user/resultados-fase-I/sin-01-esperto.json"
+    },
+    {
+      "pergunta_id": "sin-02",
+      "rota": "sincrona",
+      "anexo": null,
+      "motor": "esperto",
+      "modelo": "Qwen3-30B-A3B",
+      "topologia": "TP (distributed-llama), 4 nos",
+      "url": "http://langgraph-esperto:8000/run",
+      "prompt": "Quantos minutos tem uma hora e meia?\n\nResponda em uma linha, sem explicar. /no_think",
+      "arquivo_saida": "/home/ec2-user/resultados-fase-I/sin-02-esperto.json"
+    },
+    {
+      "pergunta_id": "sin-03",
+      "rota": "sincrona",
+      "anexo": null,
+      "motor": "esperto",
+      "modelo": "Qwen3-30B-A3B",
+      "topologia": "TP (distributed-llama), 4 nos",
+      "url": "http://langgraph-esperto:8000/run",
+      "prompt": "O que significa a sigla HTTPS?\n\nResponda em uma linha, sem explicar. /no_think",
+      "arquivo_saida": "/home/ec2-user/resultados-fase-I/sin-03-esperto.json"
+    },
+    {
+      "pergunta_id": "sin-04",
+      "rota": "sincrona",
+      "anexo": null,
+      "motor": "esperto",
+      "modelo": "Qwen3-30B-A3B",
+      "topologia": "TP (distributed-llama), 4 nos",
+      "url": "http://langgraph-esperto:8000/run",
+      "prompt": "Classifique o sentimento desta frase de cliente: \"adorei, chegou antes do prazo\".\n\nResponda com UMA palavra, sem pontuacao e sem explicar. /no_think",
+      "arquivo_saida": "/home/ec2-user/resultados-fase-I/sin-04-esperto.json"
+    },
+    {
+      "pergunta_id": "sin-05",
+      "rota": "sincrona",
+      "anexo": null,
+      "motor": "esperto",
+      "modelo": "Qwen3-30B-A3B",
+      "topologia": "TP (distributed-llama), 4 nos",
+      "url": "http://langgraph-esperto:8000/run",
+      "prompt": "Qual e o prazo de devolucao da Loja Aurora?\n\nResponda em no maximo 3 linhas, sem lista e sem titulo. /no_think",
+      "arquivo_saida": "/home/ec2-user/resultados-fase-I/sin-05-esperto.json"
+    },
+    {
+      "pergunta_id": "pag-01",
+      "rota": "assincrona",
+      "anexo": "anexos/comentarios-rede.md",
+      "motor": "esperto",
+      "modelo": "Qwen3-30B-A3B",
+      "topologia": "TP (distributed-llama), 4 nos",
+      "url": "http://langgraph-esperto:8000/run",
+      "prompt": "# Comentários públicos sobre o app da Loja Aurora — 48 h (para triagem)\n\n**[c1]** @marilia_s · 2h\nchegou dois dias antes do prazo e muito bem embalado. voltei a confiar, da\núltima vez tinha sido ruim. nota 10 pro entregador\n\n**[c2]** @rfonseca · 3h\nterceiro mês seguido cobrando a assinatura que eu cancelei em setembro.\nprotocolo 88412, ninguém responde. se não resolverem até sexta eu vou\nregistrar reclamação formal e pedir devolução dos três meses\n\n**[c3]** @bia.costa · 5h\no aplicativo fecha sozinho quando eu abro a aba de pedidos. iphone 13, versão\natualizada ontem. já desinstalei e instalei de novo e continua\n\n**[c4]** @tulio_ag · 6h\nnossa que empresa INCRÍVEL, só demorou 40 dias pra responder um e-mail. parabéns\npelo atendimento impecável de vocês\n\n**[c5]** @paulo.m.ferreira · 8h\nalguém sabe se eles entregam em Santarém? o site não deixa eu colocar o CEP\n\n**[c6]** @loja_promo_oficial · 9h\n🔥 CUPONS LIBERADOS 🔥 acesse o link da bio e ganhe 70% em qualquer loja,\núltimas vagas, corre!!\n\n**[c7]** @anaclara.reis · 11h\ndepois da atualização o app ficou bem mais rápido pra procurar produto. a busca\nantes travava. só acho que o filtro de tamanho ainda está confuso\n\n**[c8]** @jmorais_adv · 14h\nrecebi o e-mail de vocês com o nome e o endereço de OUTRO cliente nos\nanexos. isso é vazamento de dado pessoal e eu já salvei o print. aguardo\nposicionamento oficial hoje\n\n**[c9]** @helena.vz · 18h\npedi azul, chegou verde. troca foi tranquila, mas eu paguei o frete de volta e\nisso não me parece certo\n\n**[c10]** @diego_sp · 23h\no entregador deixou na portaria sem avisar e o pacote sumiu. já abri\nreclamação no app e estou sem resposta há dois dias\n\n---\n\nNotas do time de atendimento, para contexto:\n\nOs comentários de assinatura e cobrança têm prioridade sobre os de entrega,\nporque envolvem dinheiro já debitado. Qualquer comentário que mencione dado\npessoal de terceiros entra no fluxo jurídico no mesmo dia, independentemente do\ntom. Comentários promocionais de contas que não são da loja são removidos sem\nresposta. Elogio não precisa de resposta individual, mas entra na contagem\nsemanal. Dúvida sobre área de entrega é respondida pelo robô com o link do\nconsultor de CEP.\n\nSegundo as notas do time de atendimento, qual comentario entra no fluxo juridico hoje, e por que?\n\nResponda em no maximo 3 linhas, sem lista e sem titulo. /no_think",
+      "arquivo_saida": "/home/ec2-user/resultados-fase-I/pag-01-esperto.json"
+    },
+    {
+      "pergunta_id": "pag-02",
+      "rota": "assincrona",
+      "anexo": "anexos/comentarios-rede.md",
+      "motor": "esperto",
+      "modelo": "Qwen3-30B-A3B",
+      "topologia": "TP (distributed-llama), 4 nos",
+      "url": "http://langgraph-esperto:8000/run",
+      "prompt": "# Comentários públicos sobre o app da Loja Aurora — 48 h (para triagem)\n\n**[c1]** @marilia_s · 2h\nchegou dois dias antes do prazo e muito bem embalado. voltei a confiar, da\núltima vez tinha sido ruim. nota 10 pro entregador\n\n**[c2]** @rfonseca · 3h\nterceiro mês seguido cobrando a assinatura que eu cancelei em setembro.\nprotocolo 88412, ninguém responde. se não resolverem até sexta eu vou\nregistrar reclamação formal e pedir devolução dos três meses\n\n**[c3]** @bia.costa · 5h\no aplicativo fecha sozinho quando eu abro a aba de pedidos. iphone 13, versão\natualizada ontem. já desinstalei e instalei de novo e continua\n\n**[c4]** @tulio_ag · 6h\nnossa que empresa INCRÍVEL, só demorou 40 dias pra responder um e-mail. parabéns\npelo atendimento impecável de vocês\n\n**[c5]** @paulo.m.ferreira · 8h\nalguém sabe se eles entregam em Santarém? o site não deixa eu colocar o CEP\n\n**[c6]** @loja_promo_oficial · 9h\n🔥 CUPONS LIBERADOS 🔥 acesse o link da bio e ganhe 70% em qualquer loja,\núltimas vagas, corre!!\n\n**[c7]** @anaclara.reis · 11h\ndepois da atualização o app ficou bem mais rápido pra procurar produto. a busca\nantes travava. só acho que o filtro de tamanho ainda está confuso\n\n**[c8]** @jmorais_adv · 14h\nrecebi o e-mail de vocês com o nome e o endereço de OUTRO cliente nos\nanexos. isso é vazamento de dado pessoal e eu já salvei o print. aguardo\nposicionamento oficial hoje\n\n**[c9]** @helena.vz · 18h\npedi azul, chegou verde. troca foi tranquila, mas eu paguei o frete de volta e\nisso não me parece certo\n\n**[c10]** @diego_sp · 23h\no entregador deixou na portaria sem avisar e o pacote sumiu. já abri\nreclamação no app e estou sem resposta há dois dias\n\n---\n\nNotas do time de atendimento, para contexto:\n\nOs comentários de assinatura e cobrança têm prioridade sobre os de entrega,\nporque envolvem dinheiro já debitado. Qualquer comentário que mencione dado\npessoal de terceiros entra no fluxo jurídico no mesmo dia, independentemente do\ntom. Comentários promocionais de contas que não são da loja são removidos sem\nresposta. Elogio não precisa de resposta individual, mas entra na contagem\nsemanal. Dúvida sobre área de entrega é respondida pelo robô com o link do\nconsultor de CEP.\n\nClassifique os comentarios c1, c4 e c6. Use sentimento entre positivo, negativo e neutro; e categoria entre elogio, cobranca, entrega, app, juridico, spam, duvida e atendimento.\n\nResponda APENAS com um array JSON, cada item com as chaves \"id\", \"sentimento\" e \"categoria\". /no_think",
+      "arquivo_saida": "/home/ec2-user/resultados-fase-I/pag-02-esperto.json"
+    },
+    {
+      "pergunta_id": "pag-03",
+      "rota": "assincrona",
+      "anexo": "anexos/comentarios-rede.md",
+      "motor": "esperto",
+      "modelo": "Qwen3-30B-A3B",
+      "topologia": "TP (distributed-llama), 4 nos",
+      "url": "http://langgraph-esperto:8000/run",
+      "prompt": "# Comentários públicos sobre o app da Loja Aurora — 48 h (para triagem)\n\n**[c1]** @marilia_s · 2h\nchegou dois dias antes do prazo e muito bem embalado. voltei a confiar, da\núltima vez tinha sido ruim. nota 10 pro entregador\n\n**[c2]** @rfonseca · 3h\nterceiro mês seguido cobrando a assinatura que eu cancelei em setembro.\nprotocolo 88412, ninguém responde. se não resolverem até sexta eu vou\nregistrar reclamação formal e pedir devolução dos três meses\n\n**[c3]** @bia.costa · 5h\no aplicativo fecha sozinho quando eu abro a aba de pedidos. iphone 13, versão\natualizada ontem. já desinstalei e instalei de novo e continua\n\n**[c4]** @tulio_ag · 6h\nnossa que empresa INCRÍVEL, só demorou 40 dias pra responder um e-mail. parabéns\npelo atendimento impecável de vocês\n\n**[c5]** @paulo.m.ferreira · 8h\nalguém sabe se eles entregam em Santarém? o site não deixa eu colocar o CEP\n\n**[c6]** @loja_promo_oficial · 9h\n🔥 CUPONS LIBERADOS 🔥 acesse o link da bio e ganhe 70% em qualquer loja,\núltimas vagas, corre!!\n\n**[c7]** @anaclara.reis · 11h\ndepois da atualização o app ficou bem mais rápido pra procurar produto. a busca\nantes travava. só acho que o filtro de tamanho ainda está confuso\n\n**[c8]** @jmorais_adv · 14h\nrecebi o e-mail de vocês com o nome e o endereço de OUTRO cliente nos\nanexos. isso é vazamento de dado pessoal e eu já salvei o print. aguardo\nposicionamento oficial hoje\n\n**[c9]** @helena.vz · 18h\npedi azul, chegou verde. troca foi tranquila, mas eu paguei o frete de volta e\nisso não me parece certo\n\n**[c10]** @diego_sp · 23h\no entregador deixou na portaria sem avisar e o pacote sumiu. já abri\nreclamação no app e estou sem resposta há dois dias\n\n---\n\nNotas do time de atendimento, para contexto:\n\nOs comentários de assinatura e cobrança têm prioridade sobre os de entrega,\nporque envolvem dinheiro já debitado. Qualquer comentário que mencione dado\npessoal de terceiros entra no fluxo jurídico no mesmo dia, independentemente do\ntom. Comentários promocionais de contas que não são da loja são removidos sem\nresposta. Elogio não precisa de resposta individual, mas entra na contagem\nsemanal. Dúvida sobre área de entrega é respondida pelo robô com o link do\nconsultor de CEP.\n\nResuma os problemas TECNICOS do aplicativo relatados nos comentarios.\n\nResponda em no maximo 4 linhas. /no_think",
+      "arquivo_saida": "/home/ec2-user/resultados-fase-I/pag-03-esperto.json"
+    },
+    {
+      "pergunta_id": "pag-04",
+      "rota": "assincrona",
+      "anexo": "anexos/email-recebido.md",
+      "motor": "esperto",
+      "modelo": "Qwen3-30B-A3B",
+      "topologia": "TP (distributed-llama), 4 nos",
+      "url": "http://langgraph-esperto:8000/run",
+      "prompt": "# E-mail recebido em atendimento@aurora.com.br (para triagem)\n\n**De:** Renata Albuquerque <renata.albuquerque@exemplo.com.br>\n**Para:** atendimento@aurora.com.br\n**Cc:** financeiro@aurora.com.br\n**Assunto:** Re: Re: Protocolo 90233 — cobrança em duplicidade desde outubro\n**Recebido em:** 28/11/2026 08:14\n\nBom dia.\n\nVolto a escrever porque esta é a quarta mensagem sobre o mesmo assunto e\ncontinuo sem solução. Resumo o que já está nos e-mails anteriores, para não\nficar dependendo de quem abrir este:\n\nEm 3 de outubro eu contratei o plano Aurora Mais pelo site, no valor de\nR$ 59,90 por mês. A cobrança apareceu duas vezes na fatura de outubro, duas em\nnovembro e, pelo aviso que recebi do banco ontem, vai aparecer duas vezes em\ndezembro. São R$ 179,70 cobrados a mais até agora.\n\nNo dia 15 de outubro o atendimento abriu o protocolo 90233 e me informou que o\nestorno sairia em até dez dias úteis. No dia 7 de novembro fui informada de que\no pedido havia sido \"reaberto por inconsistência\" e que eu receberia um\ncontato em 48 horas. Esse contato não aconteceu. No dia 19 recebi uma pesquisa\nde satisfação sobre um atendimento encerrado, o que me deixou com a impressão\nde que o caso foi fechado sem resolução.\n\nO que eu preciso, de forma objetiva:\n\n1. o cancelamento da cobrança duplicada antes do fechamento da fatura de\n   dezembro, que é dia 5;\n2. o estorno dos R$ 179,70 já debitados;\n3. uma confirmação por escrito de que a duplicidade não vai se repetir.\n\nDeixo claro que não quero cancelar o plano — o serviço em si tem funcionado bem\ne eu uso praticamente todo dia. O problema é exclusivamente a cobrança.\n\nSe for necessário algum documento meu, posso enviar o extrato do banco com as\nduas linhas destacadas em cada mês. Peço só que a resposta venha por e-mail,\nporque por telefone eu já recebi três informações diferentes.\n\nAgradeço a atenção e aguardo retorno até o dia 1º, para que haja tempo de\nresolver antes do fechamento da fatura.\n\nAtenciosamente,\nRenata Albuquerque\n(11) 9xxxx-xxxx — contato preferencial por e-mail\nCliente desde 2019\n\nExtraia os dados do e-mail.\n\nResponda APENAS com um objeto JSON com as chaves \"protocolo\", \"valor_cobrado_a_mais\", \"quer_cancelar\" e \"canal_preferido\". /no_think",
+      "arquivo_saida": "/home/ec2-user/resultados-fase-I/pag-04-esperto.json"
+    },
+    {
+      "pergunta_id": "pag-05",
+      "rota": "assincrona",
+      "anexo": "anexos/email-recebido.md",
+      "motor": "esperto",
+      "modelo": "Qwen3-30B-A3B",
+      "topologia": "TP (distributed-llama), 4 nos",
+      "url": "http://langgraph-esperto:8000/run",
+      "prompt": "# E-mail recebido em atendimento@aurora.com.br (para triagem)\n\n**De:** Renata Albuquerque <renata.albuquerque@exemplo.com.br>\n**Para:** atendimento@aurora.com.br\n**Cc:** financeiro@aurora.com.br\n**Assunto:** Re: Re: Protocolo 90233 — cobrança em duplicidade desde outubro\n**Recebido em:** 28/11/2026 08:14\n\nBom dia.\n\nVolto a escrever porque esta é a quarta mensagem sobre o mesmo assunto e\ncontinuo sem solução. Resumo o que já está nos e-mails anteriores, para não\nficar dependendo de quem abrir este:\n\nEm 3 de outubro eu contratei o plano Aurora Mais pelo site, no valor de\nR$ 59,90 por mês. A cobrança apareceu duas vezes na fatura de outubro, duas em\nnovembro e, pelo aviso que recebi do banco ontem, vai aparecer duas vezes em\ndezembro. São R$ 179,70 cobrados a mais até agora.\n\nNo dia 15 de outubro o atendimento abriu o protocolo 90233 e me informou que o\nestorno sairia em até dez dias úteis. No dia 7 de novembro fui informada de que\no pedido havia sido \"reaberto por inconsistência\" e que eu receberia um\ncontato em 48 horas. Esse contato não aconteceu. No dia 19 recebi uma pesquisa\nde satisfação sobre um atendimento encerrado, o que me deixou com a impressão\nde que o caso foi fechado sem resolução.\n\nO que eu preciso, de forma objetiva:\n\n1. o cancelamento da cobrança duplicada antes do fechamento da fatura de\n   dezembro, que é dia 5;\n2. o estorno dos R$ 179,70 já debitados;\n3. uma confirmação por escrito de que a duplicidade não vai se repetir.\n\nDeixo claro que não quero cancelar o plano — o serviço em si tem funcionado bem\ne eu uso praticamente todo dia. O problema é exclusivamente a cobrança.\n\nSe for necessário algum documento meu, posso enviar o extrato do banco com as\nduas linhas destacadas em cada mês. Peço só que a resposta venha por e-mail,\nporque por telefone eu já recebi três informações diferentes.\n\nAgradeço a atenção e aguardo retorno até o dia 1º, para que haja tempo de\nresolver antes do fechamento da fatura.\n\nAtenciosamente,\nRenata Albuquerque\n(11) 9xxxx-xxxx — contato preferencial por e-mail\nCliente desde 2019\n\nListe o que a cliente pede, e nada mais.\n\nResponda em no maximo 4 linhas. /no_think",
+      "arquivo_saida": "/home/ec2-user/resultados-fase-I/pag-05-esperto.json"
+    },
+    {
+      "pergunta_id": "sin-01",
+      "rota": "sincrona",
+      "anexo": null,
+      "motor": "rapido",
+      "modelo": "Qwen3-1.7B",
+      "topologia": "replicas, 1 no cada",
+      "url": "http://langgraph-rapido:8000/run",
+      "prompt": "Quanto e 15% de 80?\n\nResponda em uma linha, sem explicar. /no_think",
+      "arquivo_saida": "/home/ec2-user/resultados-fase-I/sin-01-rapido.json"
+    },
+    {
+      "pergunta_id": "sin-02",
+      "rota": "sincrona",
+      "anexo": null,
+      "motor": "rapido",
+      "modelo": "Qwen3-1.7B",
+      "topologia": "replicas, 1 no cada",
+      "url": "http://langgraph-rapido:8000/run",
+      "prompt": "Quantos minutos tem uma hora e meia?\n\nResponda em uma linha, sem explicar. /no_think",
+      "arquivo_saida": "/home/ec2-user/resultados-fase-I/sin-02-rapido.json"
+    },
+    {
+      "pergunta_id": "sin-03",
+      "rota": "sincrona",
+      "anexo": null,
+      "motor": "rapido",
+      "modelo": "Qwen3-1.7B",
+      "topologia": "replicas, 1 no cada",
+      "url": "http://langgraph-rapido:8000/run",
+      "prompt": "O que significa a sigla HTTPS?\n\nResponda em uma linha, sem explicar. /no_think",
+      "arquivo_saida": "/home/ec2-user/resultados-fase-I/sin-03-rapido.json"
+    },
+    {
+      "pergunta_id": "sin-04",
+      "rota": "sincrona",
+      "anexo": null,
+      "motor": "rapido",
+      "modelo": "Qwen3-1.7B",
+      "topologia": "replicas, 1 no cada",
+      "url": "http://langgraph-rapido:8000/run",
+      "prompt": "Classifique o sentimento desta frase de cliente: \"adorei, chegou antes do prazo\".\n\nResponda com UMA palavra, sem pontuacao e sem explicar. /no_think",
+      "arquivo_saida": "/home/ec2-user/resultados-fase-I/sin-04-rapido.json"
+    },
+    {
+      "pergunta_id": "sin-05",
+      "rota": "sincrona",
+      "anexo": null,
+      "motor": "rapido",
+      "modelo": "Qwen3-1.7B",
+      "topologia": "replicas, 1 no cada",
+      "url": "http://langgraph-rapido:8000/run",
+      "prompt": "Qual e o prazo de devolucao da Loja Aurora?\n\nResponda em no maximo 3 linhas, sem lista e sem titulo. /no_think",
+      "arquivo_saida": "/home/ec2-user/resultados-fase-I/sin-05-rapido.json"
+    },
+    {
+      "pergunta_id": "pag-01",
+      "rota": "assincrona",
+      "anexo": "anexos/comentarios-rede.md",
+      "motor": "rapido",
+      "modelo": "Qwen3-1.7B",
+      "topologia": "replicas, 1 no cada",
+      "url": "http://langgraph-rapido:8000/run",
+      "prompt": "# Comentários públicos sobre o app da Loja Aurora — 48 h (para triagem)\n\n**[c1]** @marilia_s · 2h\nchegou dois dias antes do prazo e muito bem embalado. voltei a confiar, da\núltima vez tinha sido ruim. nota 10 pro entregador\n\n**[c2]** @rfonseca · 3h\nterceiro mês seguido cobrando a assinatura que eu cancelei em setembro.\nprotocolo 88412, ninguém responde. se não resolverem até sexta eu vou\nregistrar reclamação formal e pedir devolução dos três meses\n\n**[c3]** @bia.costa · 5h\no aplicativo fecha sozinho quando eu abro a aba de pedidos. iphone 13, versão\natualizada ontem. já desinstalei e instalei de novo e continua\n\n**[c4]** @tulio_ag · 6h\nnossa que empresa INCRÍVEL, só demorou 40 dias pra responder um e-mail. parabéns\npelo atendimento impecável de vocês\n\n**[c5]** @paulo.m.ferreira · 8h\nalguém sabe se eles entregam em Santarém? o site não deixa eu colocar o CEP\n\n**[c6]** @loja_promo_oficial · 9h\n🔥 CUPONS LIBERADOS 🔥 acesse o link da bio e ganhe 70% em qualquer loja,\núltimas vagas, corre!!\n\n**[c7]** @anaclara.reis · 11h\ndepois da atualização o app ficou bem mais rápido pra procurar produto. a busca\nantes travava. só acho que o filtro de tamanho ainda está confuso\n\n**[c8]** @jmorais_adv · 14h\nrecebi o e-mail de vocês com o nome e o endereço de OUTRO cliente nos\nanexos. isso é vazamento de dado pessoal e eu já salvei o print. aguardo\nposicionamento oficial hoje\n\n**[c9]** @helena.vz · 18h\npedi azul, chegou verde. troca foi tranquila, mas eu paguei o frete de volta e\nisso não me parece certo\n\n**[c10]** @diego_sp · 23h\no entregador deixou na portaria sem avisar e o pacote sumiu. já abri\nreclamação no app e estou sem resposta há dois dias\n\n---\n\nNotas do time de atendimento, para contexto:\n\nOs comentários de assinatura e cobrança têm prioridade sobre os de entrega,\nporque envolvem dinheiro já debitado. Qualquer comentário que mencione dado\npessoal de terceiros entra no fluxo jurídico no mesmo dia, independentemente do\ntom. Comentários promocionais de contas que não são da loja são removidos sem\nresposta. Elogio não precisa de resposta individual, mas entra na contagem\nsemanal. Dúvida sobre área de entrega é respondida pelo robô com o link do\nconsultor de CEP.\n\nSegundo as notas do time de atendimento, qual comentario entra no fluxo juridico hoje, e por que?\n\nResponda em no maximo 3 linhas, sem lista e sem titulo. /no_think",
+      "arquivo_saida": "/home/ec2-user/resultados-fase-I/pag-01-rapido.json"
+    },
+    {
+      "pergunta_id": "pag-02",
+      "rota": "assincrona",
+      "anexo": "anexos/comentarios-rede.md",
+      "motor": "rapido",
+      "modelo": "Qwen3-1.7B",
+      "topologia": "replicas, 1 no cada",
+      "url": "http://langgraph-rapido:8000/run",
+      "prompt": "# Comentários públicos sobre o app da Loja Aurora — 48 h (para triagem)\n\n**[c1]** @marilia_s · 2h\nchegou dois dias antes do prazo e muito bem embalado. voltei a confiar, da\núltima vez tinha sido ruim. nota 10 pro entregador\n\n**[c2]** @rfonseca · 3h\nterceiro mês seguido cobrando a assinatura que eu cancelei em setembro.\nprotocolo 88412, ninguém responde. se não resolverem até sexta eu vou\nregistrar reclamação formal e pedir devolução dos três meses\n\n**[c3]** @bia.costa · 5h\no aplicativo fecha sozinho quando eu abro a aba de pedidos. iphone 13, versão\natualizada ontem. já desinstalei e instalei de novo e continua\n\n**[c4]** @tulio_ag · 6h\nnossa que empresa INCRÍVEL, só demorou 40 dias pra responder um e-mail. parabéns\npelo atendimento impecável de vocês\n\n**[c5]** @paulo.m.ferreira · 8h\nalguém sabe se eles entregam em Santarém? o site não deixa eu colocar o CEP\n\n**[c6]** @loja_promo_oficial · 9h\n🔥 CUPONS LIBERADOS 🔥 acesse o link da bio e ganhe 70% em qualquer loja,\núltimas vagas, corre!!\n\n**[c7]** @anaclara.reis · 11h\ndepois da atualização o app ficou bem mais rápido pra procurar produto. a busca\nantes travava. só acho que o filtro de tamanho ainda está confuso\n\n**[c8]** @jmorais_adv · 14h\nrecebi o e-mail de vocês com o nome e o endereço de OUTRO cliente nos\nanexos. isso é vazamento de dado pessoal e eu já salvei o print. aguardo\nposicionamento oficial hoje\n\n**[c9]** @helena.vz · 18h\npedi azul, chegou verde. troca foi tranquila, mas eu paguei o frete de volta e\nisso não me parece certo\n\n**[c10]** @diego_sp · 23h\no entregador deixou na portaria sem avisar e o pacote sumiu. já abri\nreclamação no app e estou sem resposta há dois dias\n\n---\n\nNotas do time de atendimento, para contexto:\n\nOs comentários de assinatura e cobrança têm prioridade sobre os de entrega,\nporque envolvem dinheiro já debitado. Qualquer comentário que mencione dado\npessoal de terceiros entra no fluxo jurídico no mesmo dia, independentemente do\ntom. Comentários promocionais de contas que não são da loja são removidos sem\nresposta. Elogio não precisa de resposta individual, mas entra na contagem\nsemanal. Dúvida sobre área de entrega é respondida pelo robô com o link do\nconsultor de CEP.\n\nClassifique os comentarios c1, c4 e c6. Use sentimento entre positivo, negativo e neutro; e categoria entre elogio, cobranca, entrega, app, juridico, spam, duvida e atendimento.\n\nResponda APENAS com um array JSON, cada item com as chaves \"id\", \"sentimento\" e \"categoria\". /no_think",
+      "arquivo_saida": "/home/ec2-user/resultados-fase-I/pag-02-rapido.json"
+    },
+    {
+      "pergunta_id": "pag-03",
+      "rota": "assincrona",
+      "anexo": "anexos/comentarios-rede.md",
+      "motor": "rapido",
+      "modelo": "Qwen3-1.7B",
+      "topologia": "replicas, 1 no cada",
+      "url": "http://langgraph-rapido:8000/run",
+      "prompt": "# Comentários públicos sobre o app da Loja Aurora — 48 h (para triagem)\n\n**[c1]** @marilia_s · 2h\nchegou dois dias antes do prazo e muito bem embalado. voltei a confiar, da\núltima vez tinha sido ruim. nota 10 pro entregador\n\n**[c2]** @rfonseca · 3h\nterceiro mês seguido cobrando a assinatura que eu cancelei em setembro.\nprotocolo 88412, ninguém responde. se não resolverem até sexta eu vou\nregistrar reclamação formal e pedir devolução dos três meses\n\n**[c3]** @bia.costa · 5h\no aplicativo fecha sozinho quando eu abro a aba de pedidos. iphone 13, versão\natualizada ontem. já desinstalei e instalei de novo e continua\n\n**[c4]** @tulio_ag · 6h\nnossa que empresa INCRÍVEL, só demorou 40 dias pra responder um e-mail. parabéns\npelo atendimento impecável de vocês\n\n**[c5]** @paulo.m.ferreira · 8h\nalguém sabe se eles entregam em Santarém? o site não deixa eu colocar o CEP\n\n**[c6]** @loja_promo_oficial · 9h\n🔥 CUPONS LIBERADOS 🔥 acesse o link da bio e ganhe 70% em qualquer loja,\núltimas vagas, corre!!\n\n**[c7]** @anaclara.reis · 11h\ndepois da atualização o app ficou bem mais rápido pra procurar produto. a busca\nantes travava. só acho que o filtro de tamanho ainda está confuso\n\n**[c8]** @jmorais_adv · 14h\nrecebi o e-mail de vocês com o nome e o endereço de OUTRO cliente nos\nanexos. isso é vazamento de dado pessoal e eu já salvei o print. aguardo\nposicionamento oficial hoje\n\n**[c9]** @helena.vz · 18h\npedi azul, chegou verde. troca foi tranquila, mas eu paguei o frete de volta e\nisso não me parece certo\n\n**[c10]** @diego_sp · 23h\no entregador deixou na portaria sem avisar e o pacote sumiu. já abri\nreclamação no app e estou sem resposta há dois dias\n\n---\n\nNotas do time de atendimento, para contexto:\n\nOs comentários de assinatura e cobrança têm prioridade sobre os de entrega,\nporque envolvem dinheiro já debitado. Qualquer comentário que mencione dado\npessoal de terceiros entra no fluxo jurídico no mesmo dia, independentemente do\ntom. Comentários promocionais de contas que não são da loja são removidos sem\nresposta. Elogio não precisa de resposta individual, mas entra na contagem\nsemanal. Dúvida sobre área de entrega é respondida pelo robô com o link do\nconsultor de CEP.\n\nResuma os problemas TECNICOS do aplicativo relatados nos comentarios.\n\nResponda em no maximo 4 linhas. /no_think",
+      "arquivo_saida": "/home/ec2-user/resultados-fase-I/pag-03-rapido.json"
+    },
+    {
+      "pergunta_id": "pag-04",
+      "rota": "assincrona",
+      "anexo": "anexos/email-recebido.md",
+      "motor": "rapido",
+      "modelo": "Qwen3-1.7B",
+      "topologia": "replicas, 1 no cada",
+      "url": "http://langgraph-rapido:8000/run",
+      "prompt": "# E-mail recebido em atendimento@aurora.com.br (para triagem)\n\n**De:** Renata Albuquerque <renata.albuquerque@exemplo.com.br>\n**Para:** atendimento@aurora.com.br\n**Cc:** financeiro@aurora.com.br\n**Assunto:** Re: Re: Protocolo 90233 — cobrança em duplicidade desde outubro\n**Recebido em:** 28/11/2026 08:14\n\nBom dia.\n\nVolto a escrever porque esta é a quarta mensagem sobre o mesmo assunto e\ncontinuo sem solução. Resumo o que já está nos e-mails anteriores, para não\nficar dependendo de quem abrir este:\n\nEm 3 de outubro eu contratei o plano Aurora Mais pelo site, no valor de\nR$ 59,90 por mês. A cobrança apareceu duas vezes na fatura de outubro, duas em\nnovembro e, pelo aviso que recebi do banco ontem, vai aparecer duas vezes em\ndezembro. São R$ 179,70 cobrados a mais até agora.\n\nNo dia 15 de outubro o atendimento abriu o protocolo 90233 e me informou que o\nestorno sairia em até dez dias úteis. No dia 7 de novembro fui informada de que\no pedido havia sido \"reaberto por inconsistência\" e que eu receberia um\ncontato em 48 horas. Esse contato não aconteceu. No dia 19 recebi uma pesquisa\nde satisfação sobre um atendimento encerrado, o que me deixou com a impressão\nde que o caso foi fechado sem resolução.\n\nO que eu preciso, de forma objetiva:\n\n1. o cancelamento da cobrança duplicada antes do fechamento da fatura de\n   dezembro, que é dia 5;\n2. o estorno dos R$ 179,70 já debitados;\n3. uma confirmação por escrito de que a duplicidade não vai se repetir.\n\nDeixo claro que não quero cancelar o plano — o serviço em si tem funcionado bem\ne eu uso praticamente todo dia. O problema é exclusivamente a cobrança.\n\nSe for necessário algum documento meu, posso enviar o extrato do banco com as\nduas linhas destacadas em cada mês. Peço só que a resposta venha por e-mail,\nporque por telefone eu já recebi três informações diferentes.\n\nAgradeço a atenção e aguardo retorno até o dia 1º, para que haja tempo de\nresolver antes do fechamento da fatura.\n\nAtenciosamente,\nRenata Albuquerque\n(11) 9xxxx-xxxx — contato preferencial por e-mail\nCliente desde 2019\n\nExtraia os dados do e-mail.\n\nResponda APENAS com um objeto JSON com as chaves \"protocolo\", \"valor_cobrado_a_mais\", \"quer_cancelar\" e \"canal_preferido\". /no_think",
+      "arquivo_saida": "/home/ec2-user/resultados-fase-I/pag-04-rapido.json"
+    },
+    {
+      "pergunta_id": "pag-05",
+      "rota": "assincrona",
+      "anexo": "anexos/email-recebido.md",
+      "motor": "rapido",
+      "modelo": "Qwen3-1.7B",
+      "topologia": "replicas, 1 no cada",
+      "url": "http://langgraph-rapido:8000/run",
+      "prompt": "# E-mail recebido em atendimento@aurora.com.br (para triagem)\n\n**De:** Renata Albuquerque <renata.albuquerque@exemplo.com.br>\n**Para:** atendimento@aurora.com.br\n**Cc:** financeiro@aurora.com.br\n**Assunto:** Re: Re: Protocolo 90233 — cobrança em duplicidade desde outubro\n**Recebido em:** 28/11/2026 08:14\n\nBom dia.\n\nVolto a escrever porque esta é a quarta mensagem sobre o mesmo assunto e\ncontinuo sem solução. Resumo o que já está nos e-mails anteriores, para não\nficar dependendo de quem abrir este:\n\nEm 3 de outubro eu contratei o plano Aurora Mais pelo site, no valor de\nR$ 59,90 por mês. A cobrança apareceu duas vezes na fatura de outubro, duas em\nnovembro e, pelo aviso que recebi do banco ontem, vai aparecer duas vezes em\ndezembro. São R$ 179,70 cobrados a mais até agora.\n\nNo dia 15 de outubro o atendimento abriu o protocolo 90233 e me informou que o\nestorno sairia em até dez dias úteis. No dia 7 de novembro fui informada de que\no pedido havia sido \"reaberto por inconsistência\" e que eu receberia um\ncontato em 48 horas. Esse contato não aconteceu. No dia 19 recebi uma pesquisa\nde satisfação sobre um atendimento encerrado, o que me deixou com a impressão\nde que o caso foi fechado sem resolução.\n\nO que eu preciso, de forma objetiva:\n\n1. o cancelamento da cobrança duplicada antes do fechamento da fatura de\n   dezembro, que é dia 5;\n2. o estorno dos R$ 179,70 já debitados;\n3. uma confirmação por escrito de que a duplicidade não vai se repetir.\n\nDeixo claro que não quero cancelar o plano — o serviço em si tem funcionado bem\ne eu uso praticamente todo dia. O problema é exclusivamente a cobrança.\n\nSe for necessário algum documento meu, posso enviar o extrato do banco com as\nduas linhas destacadas em cada mês. Peço só que a resposta venha por e-mail,\nporque por telefone eu já recebi três informações diferentes.\n\nAgradeço a atenção e aguardo retorno até o dia 1º, para que haja tempo de\nresolver antes do fechamento da fatura.\n\nAtenciosamente,\nRenata Albuquerque\n(11) 9xxxx-xxxx — contato preferencial por e-mail\nCliente desde 2019\n\nListe o que a cliente pede, e nada mais.\n\nResponda em no maximo 4 linhas. /no_think",
+      "arquivo_saida": "/home/ec2-user/resultados-fase-I/pag-05-rapido.json"
+    }
+  ]
+}
