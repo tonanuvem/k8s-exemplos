@@ -79,6 +79,18 @@ for mnome, m in motores.items():
         perguntas = [p for r in por_rota for p in por_rota[r][: n // len(por_rota)]]
     for p in perguntas:
         fmt = d["formatos"][p["formato"]]
+        # FEWSHOT=1 prepende tres exemplos (Fase T-3). Eles ensinam
+        # COMPORTAMENTO -- responder so o pedido, no formato pedido, e dizer
+        # que nao sabe quando nao sabe --, nao resposta: nenhum exemplo e uma
+        # pergunta da bateria.
+        exemplos = []
+        if os.environ.get("FEWSHOT") == "1":
+            for ex in d.get("fewshot", {}).get("exemplos", []):
+                fex = d["formatos"][ex["formato"]]
+                exemplos.append("Pergunta: %s\n%s\nResposta: %s\n"
+                                % (ex["pergunta"], fex["instrucao"], ex["resposta"]))
+            if exemplos:
+                exemplos = ["Exemplos de como responder:\n\n"] + exemplos + ["\n"]
         # O /no_think vai no FIM, nao no comeco.
         #
         # Com ele na frente, numa tarefa que pede para AVALIAR um texto, o
@@ -87,7 +99,7 @@ for mnome, m in motores.items():
         # digitacao, o que torna o texto confuso" -- e criticou o nosso
         # marcador como se fosse do cliente. Em prompt curto isso nao
         # aparecia; com anexo, contamina a medicao de qualidade.
-        partes = []
+        partes = list(exemplos)
         if p.get("anexo"):
             partes.append(open(os.path.join(base, p["anexo"])).read().strip())
             partes.append("\n\n")
@@ -99,7 +111,10 @@ for mnome, m in motores.items():
             "pergunta_id": p["id"], "rota": p["rota"], "anexo": p.get("anexo"),
             "motor": mnome, "modelo": m["modelo"], "topologia": m["topologia"],
             "url": m["url"], "prompt": "".join(partes),
-            "arquivo_saida": os.path.join(saida, f'{p["id"]}-{mnome}.json'),
+            "arquivo_saida": os.path.join(
+                saida, "%s-%s%s.json" % (p["id"], mnome,
+                                         "-fewshot" if os.environ.get("FEWSHOT") == "1" else "")),
+            "fewshot": os.environ.get("FEWSHOT") == "1",
         })
 
 # Ordem: agrupada por (motor, anexo) -- o anexo repetido em sequencia e o que

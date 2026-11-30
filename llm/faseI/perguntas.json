@@ -350,5 +350,25 @@
         "cancelamento do plano"
       ]
     }
-  ]
+  ],
+  "fewshot": {
+    "nota": "Tres exemplos para a Fase T-3, o few-shot como procuracao do fine-tuning. Nenhum deles e uma pergunta da bateria: o que se transfere e COMPORTAMENTO (responder so o pedido, no formato pedido, e dizer que nao sabe quando nao sabe), nao resposta. O terceiro exemplo ensina justamente a recusa que o sin-05 testa -- entao, com few-shot, o sin-05 deixa de medir honestidade espontanea e passa a medir se o modelo COPIA o comportamento de um exemplo. Que e exatamente a hipotese sob teste.",
+    "exemplos": [
+      {
+        "pergunta": "Classifique o sentimento desta frase de cliente: \"demorou mas chegou certinho\".",
+        "formato": "uma_palavra",
+        "resposta": "neutro"
+      },
+      {
+        "pergunta": "Quanto e 20% de 50?",
+        "formato": "uma_linha",
+        "resposta": "10"
+      },
+      {
+        "pergunta": "Qual e o horario de funcionamento da Loja Aurora?",
+        "formato": "linhas3",
+        "resposta": "Nao tenho essa informacao: o horario da loja nao foi informado aqui. Consulte a pagina de contato da Loja Aurora."
+      }
+    ]
+  }
 }

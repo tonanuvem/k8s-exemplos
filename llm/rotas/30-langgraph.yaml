@@ -187,3 +187,79 @@ spec:
   selector: { app: langgraph-rota, motor: esperto }
   ports:
     - { name: http, port: 8000, targetPort: http }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: langgraph-4b
+  namespace: llm
+  labels: { app: langgraph-rota, motor: quatro }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: langgraph-rota, motor: quatro }
+  template:
+    metadata:
+      labels: { app: langgraph-rota, motor: quatro }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node5
+      containers:
+        - name: api
+          # Tag e nao digest, como no langgraph da fase2: o que precisa ser
+          # reproduzivel aqui sao as DEPENDENCIAS, fixadas no pip abaixo. No
+          # motor o digest importa porque e o binario que produz as medicoes.
+          image: python:3.12-slim
+          workingDir: /app
+          env:
+            - { name: PYTHONPATH,       value: /app }
+            - { name: PYTHONUNBUFFERED, value: "1" }
+            # Fase I-b: o Qwen3-4B, a reserva acionada pela Fase I.
+            - { name: MOTOR_BASE_URL,   value: "http://motor-4b:8080/v1" }
+            - { name: MOTOR_MODELO,     value: "qwen3-4b" }
+            # O langchain-openai aborta um stream que fique 120 s sem chunk, e
+            # em CPU isso e cedo demais: na rota assincrona o prefill de uma
+            # pagina leva 1 min 12 s ANTES do primeiro token. 1800 s em vez de
+            # desligar, para continuar pegando conexao morta.
+            #
+            # Na rota sincrona quem protege de verdade e o timeout de 60 s do
+            # no HTTP do n8n: numa rota em que alguem espera, desistir rapido e
+            # a feature.
+            - { name: LANGCHAIN_OPENAI_STREAM_CHUNK_TIMEOUT_S, value: "1800" }
+          command: ["sh", "-c"]
+          args:
+            - >
+              pip install --no-cache-dir --quiet
+              langgraph==1.2.24
+              langchain-openai==1.8.5
+              fastapi==0.165.0
+              "uvicorn[standard]==0.54.0"
+              && exec uvicorn app:api --host 0.0.0.0 --port 8000
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            # O pip install leva ~1-2 min na primeira subida.
+            failureThreshold: 30
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits:   { memory: 1Gi }
+          volumeMounts:
+            - { name: app, mountPath: /app }
+      volumes:
+        - name: app
+          # O MESMO ConfigMap do langgraph da fase2. Uma copia do codigo, dois
+          # destinos.
+          configMap: { name: langgraph-app }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: langgraph-4b
+  namespace: llm
+spec:
+  selector: { app: langgraph-rota, motor: quatro }
+  ports:
+    - { name: http, port: 8000, targetPort: http }

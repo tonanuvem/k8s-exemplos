@@ -1,0 +1,141 @@
+# FASE I-b -- o Qwen3-4B na rota sincrona.
+#
+# A reserva que o plano reservou. A Fase I mediu o Qwen3-1.7B acertando 2 de 6
+# contra 5 do 30B-A3B, e o gap NAO ficou na rota assincrona: ele errou 2 das 3
+# sincronas pontuaveis, justo a rota que seria dele.
+#
+# POR QUE O 4B E NAO OUTRO: mesma familia e mesma receita de pos-treino do
+# 1,7B, entao a comparacao isola TAMANHO. Trocar de familia misturaria tamanho
+# com treino e nenhum resultado responderia a pergunta.
+#
+# POR QUE O 8B ESTA FORA antes de discutir qualidade: prefill de 183 ms/token
+# da TTFT previsto de 6,8 s, acima do SLA de 5 s da rota sincrona. O teto de
+# tamanho desta rota e o 4B, cujo TTFT previsto e 3,6 s.
+#
+# Rota propria ("rota: quatro"), nao a "rapida": assim os dois convivem e
+# nenhum Service balanceia entre modelos diferentes sem ninguem notar -- que e
+# a armadilha que o rotas/README.md documenta.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: motor-4b
+  namespace: llm
+  labels: { app: motor-rota, rota: quatro }
+spec:
+  # Uma replica: a comparacao e de QUALIDADE, e a concorrencia desta aula
+  # e 1 (cada aluno no proprio ambiente).
+  replicas: 1
+  selector:
+    matchLabels: { app: motor-rota, rota: quatro }
+  template:
+    metadata:
+      labels: { app: motor-rota, rota: quatro }
+    spec:
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchExpressions:
+                  - key: app
+                    operator: In
+                    values: ["motor-rota", "motor", "dworker"]
+              topologyKey: kubernetes.io/hostname
+      initContainers:
+        # Cada no baixa para o SEU /models (volume de rascunho de 10 GB,
+        # montado pelo ansible_genai_storage.yml). Idempotente: confere o
+        # tamanho exato e sai na hora se ja estiver completo.
+        - name: baixar-modelo
+          image: curlimages/curl:8.11.1
+          securityContext: { runAsUser: 1000, runAsGroup: 1000 }
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              D=/models/gguf
+              A="$D/Qwen3-4B-Q4_K_M.gguf"
+              ESPERADO=2497280256
+              mkdir -p "$D"
+              ATUAL=$(stat -c %s "$A" 2>/dev/null || echo 0)
+              if [ "$ATUAL" = "$ESPERADO" ]; then
+                echo "ja baixado neste no: $ATUAL bytes"; exit 0
+              fi
+              echo "baixando no no local (atual: $ATUAL de $ESPERADO)..."
+              curl -fsSL -C - -o "$A" \
+                https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf
+              FINAL=$(stat -c %s "$A")
+              test "$FINAL" = "$ESPERADO" || { echo "tamanho errado: $FINAL"; exit 1; }
+              echo "ok: $FINAL bytes"
+          volumeMounts:
+            - { name: models, mountPath: /models }
+        - name: baixar-binarios
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - >
+              cd /opt/llama &&
+              curl -sL https://github.com/ggml-org/llama.cpp/releases/download/b12818/llama-b12818-bin-ubuntu-x64.tar.gz
+              | tar xz --strip-components=1 &&
+              test -x llama-server && test -f libggml-rpc.so
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+      containers:
+        - name: llama-server
+          image: ghcr.io/ggml-org/llama.cpp:server@sha256:535b0b2eb8e184668698ebe8204f86ed5e57825965fc5b81b9992c556822e6b9
+          command: ["/opt/llama/llama-server"]
+          args:
+            - "--host"
+            - "0.0.0.0"
+            - "--port"
+            - "8080"
+            - "-m"
+            - "/models/gguf/Qwen3-4B-Q4_K_M.gguf"
+            - "--alias"
+            - "qwen3-4b"
+            # Slots no default (4, KV unificado, 16.384 no total), identicos as
+            # Fases F e G. Com prompt de ~60 tokens e resposta de ~100, 4.096
+            # por slot e folga enorme -- o que importa aqui e nao mudar a
+            # configuracao que produziu os numeros de referencia.
+            #
+            # A alternativa, "-np 1", protege a latencia individual as custas
+            # da vazao (Fase F: 6,09 contra 9,03 tok/s agregados, mas pior TTFT
+            # de 25,4 contra 6,4 s). Qual serve ao SLA da rota sincrona e
+            # exatamente o que a Fase L, parte (a), decide -- entao fica no
+            # default ate haver medicao, e nao por gosto.
+            - "-c"
+            - "16384"
+            - "-t"
+            - "2"
+          env:
+            - { name: LD_LIBRARY_PATH, value: /opt/llama }
+          ports:
+            - { name: http, containerPort: 8080 }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 60
+          resources:
+            requests: { cpu: 1000m, memory: 2Gi }
+            # 4B em Q4_K_M sao 2,33 GiB de arquivo; 8 GiB de teto da folga.
+            limits:   { memory: 8Gi }
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+            - { name: models, mountPath: /models }
+      volumes:
+        - name: bin
+          emptyDir: {}
+        - name: models
+          hostPath: { path: /models, type: Directory }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: motor-4b
+  namespace: llm
+spec:
+  # Seletor com rota=rapida: o kube-proxy distribui entre as replicas do
+  # balcao e NUNCA cai no motor da outra rota.
+  selector: { app: motor-rota, rota: quatro }
+  ports:
+    - { name: http, port: 8080, targetPort: http }
