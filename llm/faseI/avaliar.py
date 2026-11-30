@@ -49,7 +49,22 @@ def contem(alvo, termo):
     """
     t = normalizar(termo)
     if len(t) <= 4 or re.fullmatch(r"[\d.,%]+", t):
-        return re.search(r"(?<![\w,.])" + re.escape(t) + r"(?![\w,.])", alvo) is not None
+        # A borda exclui continuacao de NUMERO, nao pontuacao de frase.
+        #
+        # A primeira versao desta funcao usava (?<![\w,.]) e (?![\w,.]), para
+        # que "12" nao casasse em "120" nem em "12,5". Mas isso tambem
+        # rejeitava o PONTO FINAL: o Qwen3-14B respondeu "12." no sin-01 e foi
+        # reprovado, enquanto o Qwen3-4B respondeu "12" e passou -- mesma
+        # resposta, veredictos opostos. Pego na Fase Q comparando as duas
+        # respostas cruas.
+        #
+        # Agora o que bloqueia e separador SEGUIDO DE DIGITO:
+        #   "12."    -> casa      (ponto final, nada depois)
+        #   "12, e"  -> casa      (virgula de frase)
+        #   "120"    -> nao casa  (digito continua)
+        #   "12,5"   -> nao casa  (separador decimal)
+        borda = (r"(?<!\w)(?<!\d[,.])" + re.escape(t) + r"(?!\w)(?![,.]\d)")
+        return re.search(borda, alvo) is not None
     return t in alvo
 
 

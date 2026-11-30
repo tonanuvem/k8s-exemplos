@@ -20,7 +20,9 @@ escrita depois do resultado.
 | o que separa as engines sob carga? | ter slots, não pipeline contra tensor | [Fase D](faseD/README.md) |
 | muitos usuários? | **réplicas**, 23,48 tok/s agregados | [Fase G](faseG/README.md) |
 | o modelo de 59 GiB roda? | sim, 1,94 tok/s em 6 ranks PP | [Fase H](faseH/README.md) |
-| como prever o custo de um modelo? | pela régua de **parâmetros ativos** — 4 acertos em 4 | [Fase E](faseE/README.md) |
+| como prever o custo de um modelo? | pela régua de **parâmetros ativos** — 5 acertos em 5, agora testada até **14B ativos** (erro de 1,4%) | [Fase E](faseE/README.md), [Fase Q](faseQ/README.md) |
+| modelo denso maior é melhor? | **não** — o `Qwen3-4B` empata com o `Qwen3-14B` (0,82) e é 3× mais rápido; e o `30B-A3B`, com **3B ativos**, bate os dois | [Fase Q](faseQ/README.md) |
+| vale distribuir nesta faixa? | **não** — o TP de 4 nós do `30B` custa 3,1× um nó só do `14B` para empatar | [Fase Q](faseQ/README.md) |
 
 ---
 

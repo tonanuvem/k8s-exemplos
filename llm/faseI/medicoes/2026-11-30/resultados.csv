@@ -1,6 +1,6 @@
 pergunta_id,rota,familia,motor,modelo,prompt_tokens,tokens,V1_ttft_s,V3_tps,V4_relogio_s,erro,raciocinio_vazou,V2_prefill_ms_tok,V5_camada_s,Q2_gabarito,Q3_sem_erro,Q4_formato,Q1_objetivo,Q1_mecanismo,Q1_motivo,Q1_detalhe,yaml_checagens,Q5_fidelidade,Q5_max,Q5_mordeu_armadilha,Q6_saudavel,nota,nota_parcial
 pag-01,assincrona,regra_de_triagem,esperto,Qwen3-30B-A3B,,46,104.036,4.7,116,,0,,2.177,1,1,1,1,resposta_exata,,,,,,,1,1.0,0
-pag-01,assincrona,regra_de_triagem,rapido,Qwen3-1.7B,,51,24.383,6.36,35,,0,,2.598,1,1,1,0,resposta_exata,,,,,,,1,0.562,0
+pag-01,assincrona,regra_de_triagem,rapido,Qwen3-1.7B,,51,24.383,6.36,35,,0,,2.598,1,0,1,0,resposta_exata,,,,,,,1,0.438,0
 pag-02,assincrona,rotulagem,esperto,Qwen3-30B-A3B,,89,110.616,4.9,131,,0,,2.221,,,1,0,rotulos,,5/6,,,,,1,0.222,0
 pag-02,assincrona,rotulagem,rapido,Qwen3-1.7B,,93,3.528,6.32,21,,0,,2.757,,,1,0,rotulos,,2/6,,,,,1,0.222,0
 pag-03,assincrona,resumo_fiel,esperto,Qwen3-30B-A3B,,70,102.648,4.86,119,,0,,1.949,,1,1,,,,,,4,4,0,1,1.0,0

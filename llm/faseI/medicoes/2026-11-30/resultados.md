@@ -29,7 +29,7 @@ chega depois e medir o que nao importa. O que decide e vazao.
 | esperto | sincrona | 5 | 1 | 0.5 | 0.8 | 1 |  |  | 1 | **0.84** |
 | esperto | assincrona | 5 | 0.67 | 1 | 1 | 1 | 4 | 0 | 1 | **0.84** |
 | rapido | sincrona | 5 | 0.33 | 0.0 | 1 | 1 |  |  | 1 | **0.52** |
-| rapido | assincrona | 5 | 0.33 | 1 | 1 | 1 | 3.5 | 0 | 1 | **0.73** |
+| rapido | assincrona | 5 | 0.33 | 1 | 0.67 | 1 | 3.5 | 0 | 1 | **0.71** |
 
 ### Pergunta por pergunta (Q1 objetivo)
 
@@ -57,4 +57,3 @@ uma pergunta le-se como empate.
 - respostas com erro registrado: **0**
 - Q1 nao avaliado (mecanismo existe mas nao deu para rodar): **0**
 - notas PARCIAIS (faltou um indicador aplicavel, nao comparaveis com nota completa): **0**
-- arquivos sem pergunta no gabarito: bateria.json

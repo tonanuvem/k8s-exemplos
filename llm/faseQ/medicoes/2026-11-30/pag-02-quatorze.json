@@ -1,0 +1,22 @@
+{
+  "fase": "I",
+  "pergunta_id": "pag-02",
+  "rota": "assincrona",
+  "anexo": "anexos/comentarios-rede.md",
+  "motor": "quatorze",
+  "modelo": "Qwen3-14B",
+  "topologia": "1 no (denso)",
+  "resposta": "[{\"id\": \"c1\", \"sentimento\": \"positivo\", \"categoria\": \"entrega\"}, {\"id\": \"c4\", \"sentimento\": \"positivo\", \"categoria\": \"atendimento\"}, {\"id\": \"c6\", \"sentimento\": \"neutro\", \"categoria\": \"spam\"}]",
+  "raciocinio": "",
+  "prompt_tokens": 828,
+  "completion_tokens": 69,
+  "cached_tokens": 734,
+  "ttfa_s": 29.164,
+  "ttft_s": 29.164,
+  "tps": 1.0,
+  "tokens": 68,
+  "tokens_raciocinio": 0,
+  "relogio_s": 99,
+  "iniciado_em": "2026-11-30T21:15:16+00:00",
+  "erro": null
+}

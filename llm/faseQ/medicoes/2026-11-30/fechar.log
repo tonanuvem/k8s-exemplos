@@ -1,0 +1,134 @@
+
+######## derrubando o arranjo do gpt-oss (o gguf de 59 GiB fica no disco) -- 2026-11-30T21:05:55Z
+deployment.apps "rank1" deleted from llm namespace
+deployment.apps "rank2" deleted from llm namespace
+deployment.apps "rank3" deleted from llm namespace
+deployment.apps "rank4" deleted from llm namespace
+deployment.apps "rank5" deleted from llm namespace
+deployment.apps "rank6" deleted from llm namespace
+deployment.apps "motor-fase-h" deleted from llm namespace
+deployment.apps "langgraph-teto" deleted from llm namespace
+service "rank1" deleted from llm namespace
+service "rank2" deleted from llm namespace
+service "rank3" deleted from llm namespace
+service "rank4" deleted from llm namespace
+service "rank5" deleted from llm namespace
+service "rank6" deleted from llm namespace
+service "motor-teto" deleted from llm namespace
+service "langgraph-teto" deleted from llm namespace
+
+######## subindo o Arranjo C: 1,7B + 4B + 14B (sem o TP do 30B) -- 2026-11-30T21:06:31Z
+deployment.apps/motor-rapido created
+service/motor-rapido unchanged
+deployment.apps/motor-4b created
+service/motor-4b unchanged
+deployment.apps/motor-14b created
+service/motor-14b created
+deployment.apps/langgraph-14b created
+service/langgraph-14b created
+deployment.apps/langgraph-rapido unchanged
+service/langgraph-rapido unchanged
+deployment.apps/langgraph-esperto unchanged
+service/langgraph-esperto unchanged
+deployment.apps/langgraph-4b unchanged
+service/langgraph-4b unchanged
+
+######## esperando o 14B baixar 8,38 GiB e carregar -- 2026-11-30T21:06:33Z
+deployment "motor-rapido" successfully rolled out
+deployment "motor-4b" successfully rolled out
+deployment "langgraph-14b" successfully rolled out
+deployment "langgraph-rapido" successfully rolled out
+
+######## Arranjo C no ar -- 2026-11-30T21:08:04Z
+baixar-modelo-dllama-jq6sv Completed node5
+baixar-modelo-gptoss-8qx5b Completed node6
+disco-n1 Completed node1
+disco-n2 Completed node2
+langgraph-14b-69f55fdb44-ztldq Running node5
+langgraph-4b-6fd5f5ccc7-vf9z7 Running node5
+langgraph-58b768ffbf-vl2zz Running node5
+langgraph-esperto-84894cb69c-876zv Running node5
+langgraph-rapido-749d6cd8d9-hc26m Running node5
+motor-14b-597464644f-w5wft Running node1
+motor-4b-7c7d5cfd85-kwwck Running node3
+motor-rapido-7bc78cfd6b-kbg7q Running node6
+motor-rapido-7bc78cfd6b-lw7sz Running node2
+n8n-76ff98f699-vbc5v Running node5
+
+######## FASE Q: as 10 perguntas no Qwen3-14B -- 2026-11-30T21:08:04Z
+bateria montada: 10 itens  (ordem: agrupada por anexo)
+aquecendo quatorze (paginar o modelo do EBS)...
+  [?/?] sin-01     quatorze ttft=12.998 tps=0.76 relogio=18s 
+  [?/?] sin-02     quatorze ttft=11.799 tps=0.85 relogio=18s 
+  [?/?] sin-03     quatorze ttft=11.793 tps=0.99 relogio=22s 
+  [?/?] sin-04     quatorze ttft=17.312 tps=0.56 relogio=22s 
+  [?/?] sin-05     quatorze ttft=13.361 tps=1.11 relogio=66s 
+  [?/?] pag-01     quatorze ttft=214.724 tps=1.0 relogio=265s 
+  [?/?] pag-02     quatorze ttft=29.164 tps=1.0 relogio=99s 
+  [?/?] pag-03     quatorze ttft=15.65 tps=1.0 relogio=54s 
+  [?/?] pag-04     quatorze ttft=190.552 tps=1.02 relogio=244s 
+  [?/?] pag-05     quatorze ttft=14.523 tps=1.02 relogio=84s 
+
+pronto. 10 itens em /home/ec2-user/resultados-fase-Q
+agora: python3 ./avaliar.py --resultados /home/ec2-user/resultados-fase-Q
+
+######## avaliando -- 2026-11-30T21:23:17Z
+
+escrito: resultados.csv, resultados.md, consolidado.jsonl em /home/ec2-user/resultados-fase-Q
+# Fase I -- indicadores
+
+10 respostas avaliadas, 1 motores, 2 rota(s).
+Campo vazio = nao avaliado. Nunca preenchido por conta.
+
+## Rota sincrona (chatbot) -- o usuario espera
+
+SLA proposto: TTFT <= 5 s e p95 do relogio <= 30 s.
+
+| motor | n | V1 TTFT | V2 prefill | V3 tok/s | V4 relogio | V7 pior | V7 p95 | SLA |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
+| quatorze | 5 | 13.45 s | 316.46 ms/tok | 0.85 | 29.2 s | 66 s | 66 s | fora |
+
+## Rota assincrona (triagem) -- ninguem espera
+
+TTFT nao entra: medir o primeiro token numa rota em que a resposta
+chega depois e medir o que nao importa. O que decide e vazao.
+
+| motor | n | V4 relogio por item | **itens/hora** | pior item | V5 camada |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| quatorze | 5 | 149.2 s | **24.1** | 265 s | 1.56 s |
+
+## Qualidade
+
+| motor | rota | n | Q1 objetivo | Q2 gabarito | Q3 sem erro | Q4 formato | Q5 fidelidade | mordeu armadilha | Q6 saudavel | **nota** |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| quatorze | sincrona | 5 | 0.67 | 0.5 | 0.8 | 1 |  |  | 1 | **0.72** |
+| quatorze | assincrona | 5 | 0.67 | 1 | 1 | 1 | 3.5 | 0 | 1 | **0.82** |
+
+### Pergunta por pergunta (Q1 objetivo)
+
+| pergunta | mecanismo | quatorze |
+| :--- | :--- | ---: |
+| pag-01 | resposta_exata | acertou |
+| pag-02 | rotulos | errou 4/6 |
+| pag-03 |  | sem Q1 |
+| pag-04 | rotulos | acertou 4/4 |
+| pag-05 |  | sem Q1 |
+| sin-01 | resposta_exata | errou |
+| sin-02 | resposta_exata | acertou |
+| sin-03 |  | sem Q1 |
+| sin-04 | resposta_exata | acertou |
+| sin-05 |  | sem Q1 |
+
+Com 5 perguntas por rota, UMA resposta vale 20 pontos: esta bateria
+detecta diferenca grande e NAO ordena modelos proximos. Diferenca de
+uma pergunta le-se como empate.
+
+
+## Guardas
+
+- respostas com raciocinio vazado (deveria ser 0): **0**
+- respostas com erro registrado: **0**
+- Q1 nao avaliado (mecanismo existe mas nao deu para rodar): **0**
+- notas PARCIAIS (faltou um indicador aplicavel, nao comparaveis com nota completa): **0**
+
+######## FASE Q terminou -- 2026-11-30T21:23:17Z
