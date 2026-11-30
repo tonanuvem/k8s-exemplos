@@ -1,0 +1,15 @@
+{
+  "fase": "R-1",
+  "paginas": 2,
+  "palavras": 845,
+  "motor": "rapido",
+  "modelo": "Qwen3-1.7B",
+  "resposta": "2.",
+  "ttft_s": 55.977,
+  "tps": 2.5,
+  "tokens": 2,
+  "tokens_raciocinio": 0,
+  "relogio_s": 59,
+  "iniciado_em": "2026-11-30T17:34:25+00:00",
+  "erro": null
+}

@@ -1,0 +1,15 @@
+{
+  "fase": "R-1",
+  "paginas": 8,
+  "palavras": 3380,
+  "motor": "esperto",
+  "modelo": "Qwen3-30B-A3B",
+  "resposta": "Duas reclamações de cobrança aparecem: uma no comentário [c2] do @rfonseca e outra no e-mail da Renata Albuquerque.",
+  "ttft_s": 1104.779,
+  "tps": 2.98,
+  "tokens": 35,
+  "tokens_raciocinio": 0,
+  "relogio_s": 1119,
+  "iniciado_em": "2026-11-30T18:04:00+00:00",
+  "erro": null
+}

@@ -57,9 +57,17 @@ postar /tmp/aq.json > /dev/null 2>&1 || true
 
 for N in $PAGINAS; do
   N="$N" BASE="$BASE" python3 - > /tmp/ctx.json <<'PYEOF'
-import json, os, sys
+import json, os, secrets, sys
 n = int(os.environ["N"])
 base = os.environ["BASE"]
+# NONCE NA PRIMEIRA POSICAO. Sem ele esta medicao mede CACHE, nao contexto:
+# os prompts de 1, 2, 4 e 8 paginas sao construidos repetindo o mesmo texto
+# desde o inicio, entao cada um compartilha prefixo com o anterior e o
+# llama-server reaproveita o KV. Foi o que aconteceu na primeira rodada --
+# 2 paginas custaram 29,5 s contra 27,6 s de 1 pagina, ou seja, quase de
+# graca -- e e a mesma armadilha que o cabecalho do medir.sh descreve.
+# Cache de prefixo so reaproveita PREFIXO, entao mexer no inicio invalida tudo.
+nonce = secrets.token_hex(8)
 texto = []
 for arq in ("anexos/comentarios-rede.md", "anexos/email-recebido.md"):
     texto.extend(open(os.path.join(base, arq)).read().split())
@@ -68,7 +76,7 @@ alvo = int(n * 650 * 0.65)
 corpo = []
 while len(corpo) < alvo:
     corpo.extend(texto)
-prompt = (" ".join(corpo[:alvo])
+prompt = ("[%s] " % nonce + " ".join(corpo[:alvo])
           + "\n\nCom base em TODO o texto acima, quantas reclamacoes de cobranca aparecem?"
           + "\n\nResponda em uma linha. /no_think")
 json.dump({"prompt": prompt, "_palavras": alvo}, sys.stdout)

@@ -1,0 +1,15 @@
+{
+  "fase": "R-1",
+  "paginas": 4,
+  "palavras": 1690,
+  "motor": "esperto",
+  "modelo": "Qwen3-30B-A3B",
+  "resposta": "Duas reclamações de cobrança aparecem: [c2] @rfonseca (terceiro mês seguido cobrando assinatura cancelada) e o e-mail da Renata Albuquerque com cobrança em duplicidade.",
+  "ttft_s": 469.908,
+  "tps": 3.95,
+  "tokens": 54,
+  "tokens_raciocinio": 0,
+  "relogio_s": 486,
+  "iniciado_em": "2026-11-30T17:55:54+00:00",
+  "erro": null
+}

@@ -1,0 +1,15 @@
+{
+  "fase": "R-1",
+  "paginas": 1,
+  "palavras": 422,
+  "motor": "esperto",
+  "modelo": "Qwen3-30B-A3B",
+  "resposta": "2 reclamações de cobrança aparecem (comentários [c1] e [c2] — sendo que [c2] é o único com cobrança ativa após cancelamento).",
+  "ttft_s": 113.051,
+  "tps": 4.83,
+  "tokens": 43,
+  "tokens_raciocinio": 0,
+  "relogio_s": 124,
+  "iniciado_em": "2026-11-30T17:49:58+00:00",
+  "erro": null
+}
