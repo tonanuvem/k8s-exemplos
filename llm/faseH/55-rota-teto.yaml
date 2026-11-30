@@ -1,0 +1,88 @@
+# FASE O -- o que faltava para o gpt-oss-120b virar uma ROTA, e nao um motor
+# solto. A Fase H respondeu "roda?" falando com o llama-server na mao. A Fase
+# O pergunta "serve para que?", e isso se mede pelo mesmo caminho que os
+# outros motores percorrem: o roteador do LangGraph.
+#
+# O perguntas.json ja registrava o motor "teto" em http://langgraph-teto:8000,
+# mas nem o Service do motor nem o roteador existiam. Sao as duas pecas aqui.
+#
+# POR QUE O MESMO CAMINHO IMPORTA
+#
+# Comparar 10,6 itens/hora medidos no llama-server direto com 72,9 itens/hora
+# medidos atraves do LangGraph seria comparar duas coisas diferentes. A camada
+# do roteador custou 2,2 a 2,5 s por item nas Fases I e I-b -- desprezivel
+# contra os ~5 min de um item de uma pagina aqui, mas gratis de manter igual.
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: motor-teto
+  namespace: llm
+spec:
+  selector: { app: motor, fase: h }
+  ports:
+    - { name: http, port: 8080, targetPort: http }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: langgraph-teto
+  namespace: llm
+  labels: { app: langgraph-rota, motor: teto }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: langgraph-rota, motor: teto }
+  template:
+    metadata:
+      labels: { app: langgraph-rota, motor: teto }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node5
+      containers:
+        - name: api
+          image: python:3.12-slim
+          workingDir: /app
+          env:
+            - { name: PYTHONPATH,       value: /app }
+            - { name: PYTHONUNBUFFERED, value: "1" }
+            - { name: MOTOR_BASE_URL,   value: "http://motor-teto:8080/v1" }
+            - { name: MOTOR_MODELO,     value: "gpt-oss-120b" }
+            # 30 min por chunk. Um item de uma pagina aqui foi PREVISTO em
+            # 5 min 39 s; o default da biblioteca derrubaria a chamada antes
+            # do primeiro token.
+            - { name: LANGCHAIN_OPENAI_STREAM_CHUNK_TIMEOUT_S, value: "1800" }
+          command: ["sh", "-c"]
+          args:
+            - >
+              pip install --no-cache-dir --quiet
+              langgraph==1.2.24
+              langchain-openai==1.8.5
+              fastapi==0.165.0
+              "uvicorn[standard]==0.54.0"
+              && exec uvicorn app:api --host 0.0.0.0 --port 8000
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 30
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits:   { memory: 1Gi }
+          volumeMounts:
+            - { name: app, mountPath: /app }
+      volumes:
+        - name: app
+          configMap: { name: langgraph-app }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: langgraph-teto
+  namespace: llm
+spec:
+  selector: { app: langgraph-rota, motor: teto }
+  ports:
+    - { name: http, port: 8000, targetPort: http }

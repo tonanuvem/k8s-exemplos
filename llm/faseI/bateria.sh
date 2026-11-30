@@ -50,6 +50,10 @@ SAIDA=${SAIDA:-$HOME/resultados-fase-I}
 MOTORES=${MOTORES:-}
 EMBARALHAR=${EMBARALHAR:-0}
 NS=${NS:-llm}
+# Teto por item. 900 s serve para os motores das rotas; o de teto
+# (gpt-oss-120b) tem item de uma pagina PREVISTO em 5 min 39 s, e uma
+# previsao estourada no meio da bateria custa 15 min e deixa buraco.
+MAXTIME=${MAXTIME:-900}
 
 mkdir -p "$SAIDA"
 
@@ -71,8 +75,17 @@ for mnome, m in motores.items():
     perguntas = list(d["perguntas"])
     # O motor de teto roda um subconjunto: a bateria inteira nele custaria
     # 34 min. Metade de cada rota, para nao enviesar a comparacao.
+    #
+    # PERGUNTAS=pag-01,sin-05 roda SO esses ids e tem precedencia sobre o
+    # subconjunto. Existe para a Fase O: no motor de teto um item de uma
+    # pagina custa ~5 min, entao quais itens rodar e decisao de orcamento, e
+    # tem de ficar explicita no comando que rodou -- nao escondida numa regra
+    # de "metade de cada rota".
+    so_ids = [x for x in os.environ.get("PERGUNTAS", "").replace(",", " ").split() if x]
     n = m.get("subconjunto")
-    if n:
+    if so_ids:
+        perguntas = [p for p in perguntas if p["id"] in so_ids]
+    elif n:
         por_rota = {}
         for p in perguntas:
             por_rota.setdefault(p["rota"], []).append(p)
@@ -148,7 +161,7 @@ postar() { # $1 = arquivo com o corpo, $2 = url
   SEQ=$((SEQ + 1))
   kubectl -n "$NS" run bateria-$$-$SEQ --rm -i --quiet --restart=Never \
     --image=curlimages/curl:8.11.1 -- \
-    sh -c "cat > /tmp/b.json; curl -s -m 900 -X POST $2 \
+    sh -c "cat > /tmp/b.json; curl -s -m $MAXTIME -X POST $2 \
       -H content-type:application/json --data-binary @/tmp/b.json" < "$1"
 }
 
