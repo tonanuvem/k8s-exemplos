@@ -1,0 +1,19 @@
+{
+  "fase": "I",
+  "pergunta_id": "pag-02",
+  "rota": "assincrona",
+  "anexo": "anexos/comentarios-rede.md",
+  "motor": "teto",
+  "modelo": "gpt-oss-120b",
+  "topologia": "PP (llama.cpp RPC), 6 ranks",
+  "resposta": "[\n  {\n    \"id\": \"c1\",\n    \"sentimento\": \"positivo\",\n    \"categoria\": \"elogio\"\n  },\n  {\n    \"id\": \"c4\",\n    \"sentimento\": \"negativo\",\n    \"categoria\": \"atendimento\"\n  },\n  {\n    \"id\": \"c6\",\n    \"sentimento\": \"neutro\",\n    \"categoria\": \"spam\"\n  }\n]",
+  "raciocinio": "We need classify c1, c4, c6. c1: positive sentiment, elogio. c4: sarcasm negative sentiment, categoria atendimento? It's a complaint about slow response, so atendimento (service). sentiment negative. c6: spam promotional, sentiment neutral? Probably spam category, sentiment neutral. Provide JSON array.",
+  "prompt_tokens": 790,
+  "ttft_s": 29.901,
+  "tps": 1.73,
+  "tokens": 88,
+  "tokens_raciocinio": 67,
+  "relogio_s": 123,
+  "iniciado_em": "2026-11-30T20:04:07+00:00",
+  "erro": null
+}

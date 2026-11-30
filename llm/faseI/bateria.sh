@@ -215,6 +215,15 @@ reg = {
     # prompt_tokens vem do motor; o LangGraph nao o devolve hoje, entao fica
     # nulo e o avaliar.py deixa V2 (prefill ms/token) VAZIO -- nunca estimado.
     "prompt_tokens": r.get("prompt_tokens"),
+    # completion_tokens e cached_tokens passaram a existir com a correcao do
+    # LangGraph (cliente openai cru + include_usage). Sem estas duas linhas o
+    # registro os descartava: a Fase O-b gravou prompt_tokens e perdeu os
+    # outros dois, e foi preciso derivar os gerados de chunk visivel + chunk
+    # de raciocinio. cached_tokens e o que explica 754 contra 694: a diferenca
+    # de 60 e o prefixo do template de chat, reaproveitado do cache.
+    "completion_tokens": r.get("completion_tokens"),
+    "cached_tokens": r.get("cached_tokens"),
+    "ttfa_s": r.get("ttfa_s"),
     "ttft_s": r.get("ttft_s"), "tps": r.get("tps"),
     "tokens": r.get("tokens"), "tokens_raciocinio": r.get("tokens_raciocinio", 0),
     "relogio_s": t1 - t0,

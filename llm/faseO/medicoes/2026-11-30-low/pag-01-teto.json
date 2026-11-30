@@ -1,0 +1,19 @@
+{
+  "fase": "I",
+  "pergunta_id": "pag-01",
+  "rota": "assincrona",
+  "anexo": "anexos/comentarios-rede.md",
+  "motor": "teto",
+  "modelo": "gpt-oss-120b",
+  "topologia": "PP (llama.cpp RPC), 6 ranks",
+  "resposta": "O comentário [c8] entra no fluxo jurídico hoje porque relata vazamento de dados pessoais de outro cliente, exigindo posicionamento imediato conforme a política de tratamento de incidentes de privacidade.",
+  "raciocinio": "We need answer.",
+  "prompt_tokens": 754,
+  "ttft_s": 234.435,
+  "tps": 1.55,
+  "tokens": 39,
+  "tokens_raciocinio": 4,
+  "relogio_s": 264,
+  "iniciado_em": "2026-11-30T19:59:43+00:00",
+  "erro": null
+}

@@ -1,0 +1,19 @@
+{
+  "fase": "I",
+  "pergunta_id": "pag-04",
+  "rota": "assincrona",
+  "anexo": "anexos/email-recebido.md",
+  "motor": "teto",
+  "modelo": "gpt-oss-120b",
+  "topologia": "PP (llama.cpp RPC), 6 ranks",
+  "resposta": "{\n  \"protocolo\": \"90233\",\n  \"valor_cobrado_a_mais\": 179.70,\n  \"quer_cancelar\": false,\n  \"canal_preferido\": \"email\"\n}",
+  "raciocinio": "We need to output JSON with those fields. Extract: protocolo 90233. valor_cobrado_a_mais R$179,70. quer_cancelar? She says \"não quero cancelar o plano\" so false. canal_preferido email.",
+  "prompt_tokens": 653,
+  "ttft_s": 201.122,
+  "tps": 1.69,
+  "tokens": 46,
+  "tokens_raciocinio": 51,
+  "relogio_s": 260,
+  "iniciado_em": "2026-11-30T20:07:27+00:00",
+  "erro": null
+}

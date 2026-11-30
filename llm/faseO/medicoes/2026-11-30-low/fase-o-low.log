@@ -1,0 +1,10 @@
+bateria montada: 5 itens  (ordem: agrupada por anexo)
+aquecendo teto (paginar o modelo do EBS)...
+  [?/?] pag-01     teto     ttft=234.435 tps=1.55 relogio=264s 
+  [?/?] pag-02     teto     ttft=29.901 tps=1.73 relogio=123s 
+  [?/?] pag-03     teto     ttft=13.81 tps=1.68 relogio=77s 
+  [?/?] pag-04     teto     ttft=201.122 tps=1.69 relogio=260s 
+  [?/?] pag-05     teto     ttft=12.467 tps=1.65 relogio=55s 
+
+pronto. 5 itens em /home/ec2-user/resultados-fase-O-low
+agora: python3 ./avaliar.py --resultados /home/ec2-user/resultados-fase-O-low

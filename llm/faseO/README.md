@@ -214,3 +214,71 @@ e o `120b` é a escolha de quem tem um motivo específico.
    quando o certo seriam 74% dos tokens gerados. Para medir este motor com
    honestidade é preciso ler o `print_timing` do `llama-server`, não só o que
    a bateria devolve.
+
+## Fase O-b — `reasoning_effort: low`: a alavanca que a Fase O descobriu por acidente
+
+Se 74% da geração é raciocínio invisível, a pergunta óbvia é quanto disso é
+necessário. O `gpt-oss` aceita `reasoning_effort` (`low`/`medium`/`high`) — o
+Qwen não tem equivalente, e o `/no_think` não funciona aqui. Rodado nos
+**mesmos 5 itens, mesma ordem**, só com `RACIOCINIO_ESFORCO=low`.
+
+O `relogio_s` é cronometrado pelo `bateria.sh` com `date`, **fora do app**,
+então a comparação com a Fase O vale mesmo tendo o instrumento mudado no meio.
+
+| item | Fase O (padrão) | **O-b (`low`)** | ganho | tokens gerados O → O-b |
+| :--- | ---: | ---: | ---: | :--- |
+| `pag-01` | 317 s | **264 s** | −17% | 148 → **43** |
+| `pag-02` | 219 s | **123 s** | **−44%** | 336 → **155** |
+| `pag-03` | 124 s | **77 s** | −38% | 197 → **103** |
+| `pag-04` | 310 s | **260 s** | −16% | 195 → **97** |
+| `pag-05` | 121 s | **55 s** | **−55%** | 195 → **67** |
+
+**Geração total: 1.071 → 465 tokens, −57%.** E a qualidade **não caiu**:
+
+| | nota assíncrona | `pag-01` | `pag-02` | Q5 fidelidade |
+| :--- | ---: | :--- | :--- | ---: |
+| Fase O (padrão) | 0,97 | acertou | 6/6 | 3,5 |
+| **O-b (`low`)** | **1,00** | acertou | **6/6** | **4,0** |
+
+**`low` é estritamente melhor nesta bateria.** Com 5 itens a diferença de nota
+é empate estatístico, mas o que importa é que **não há perda**: 57% menos
+tokens gerados, mesmos acertos objetivos, e o relógio cai.
+
+| | relógio/item | **itens/hora** | nós × relógio |
+| :--- | ---: | ---: | ---: |
+| Fase O, prefixo frio | 313,5 s | 11,5 | 1.881 |
+| **O-b, prefixo frio** | **262 s** | **13,7** | **1.572** |
+| O-b, prefixo quente | 85 s | 42,4 | 510 |
+
+O ganho é **menor no prefixo frio (−16%) que no quente (−45%)**, e a razão é
+aritmética: `low` economiza só na **geração**, e no item frio o prefill de
+~230 s domina. A alavanca vale onde o contexto é curto ou já está em cache.
+
+### O conserto do instrumento, verificado no próprio dado
+
+O `pag-01` marcou `ttft = 234,4 s` contra os **233,2 s de prefill** que a Fase
+O obrigou a garimpar no `print_timing` do motor. **O `ttft_s` voltou a ser
+prefill**, e o `tokens_raciocinio` parou de mentir zero (4, 67, 9, 51, 15 nos
+cinco itens).
+
+E o `prompt_tokens` passou a existir: 754, 790, 741, 653, 626. Isso **destrava
+o indicador V2 (prefill ms/token), que saiu vazio em todas as fases
+anteriores** deste projeto.
+
+> Um terceiro furo apareceu aqui, e fica registrado: o `prompt_tokens` do
+> `usage` deu **754** para o item que o motor registrou como **694 tokens
+> avaliados**. A diferença de 60 é o prefixo do template de chat, servido do
+> cache — `usage` conta o prompt inteiro, `print_timing` conta o que foi
+> calculado. O `cached_tokens` mostraria isso direto, mas o registro do
+> `bateria.sh` tem lista fixa de campos e **descartava** `cached_tokens` e
+> `completion_tokens`. Corrigido; nesta corrida os tokens gerados tiveram de
+> ser derivados de chunk visível + chunk de raciocínio.
+
+### O que isso muda na decisão de produto
+
+A conclusão da Fase O se mantém em forma, mas afrouxa em grau: a **13,7
+itens/hora e nota 1,00**, o `gpt-oss-120b` continua custando **32× o
+`Qwen3-4B`** em nós × relógio (1.572 contra 49) para ganhar 0,18 de nota. Ele
+segue sendo motor de fila de alto valor — mas quem for usá-lo **deve usar
+`reasoning_effort: low`**, porque o padrão paga 57% mais geração sem comprar
+nada que esta bateria detecte.
