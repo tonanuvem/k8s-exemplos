@@ -251,6 +251,53 @@ memória quando o texto não responde. Em número de perguntas: 5 a 7 acertos de
 **Orçamento:** 30 min 48 s, mais o juiz nos empates. Nenhuma instância nova,
 nenhum download novo.
 
+### Medida em 30/11/2026 — e a reserva foi acionada
+
+Resultado completo em [`faseI/RESULTADOS.md`](faseI/RESULTADOS.md). Em uma
+linha: **o `30B-A3B` acertou 5 de 6 e o `Qwen3-1.7B` acertou 2**, e o gap **não**
+ficou na rota assíncrona — ele errou 2 das 3 síncronas pontuáveis, justo a rota
+que seria dele.
+
+Isso aciona o critério que estava escrito: *"se o 1,7B ficar abaixo... entra o
+`Qwen3-4B` de reserva"*. **A Fase I-b é essa: as mesmas 10 perguntas no
+`Qwen3-4B`, só na rota síncrona.**
+
+**Por que o 4B e não outro.** É da **mesma família e mesma receita de
+pós-treino** do 1,7B, então a comparação isola **tamanho**. Trocar de família
+misturaria tamanho com treino, e aí nenhum resultado responderia a pergunta.
+
+**Por que só a rota síncrona.** Na assíncrona o 4B perde dos dois lados: 25,4
+itens/hora contra 35,1 do `30B-A3B`, que ainda por cima responde melhor. O MoE
+é mais rápido que o denso de 4B porque só 3B ficam ativos — a régua do projeto
+de novo.
+
+**E por que o 8B está fora antes de qualquer discussão de qualidade:** com
+prefill de 183 ms/token, o TTFT previsto é **6,8 s**, acima do SLA de 5 s. O
+teto de tamanho da rota síncrona é o 4B.
+
+| modelo | TTFT previsto | relógio | SLA |
+| :--- | ---: | ---: | :--- |
+| `Qwen3-1.7B` | 1,5 s | 4,4 s | ok — **medido hoje: 1,5 s / 5 s** |
+| **`Qwen3-4B`** | **3,6 s** | **10,0 s** | **ok** |
+| `Qwen3-8B` | 6,8 s | 18,3 s | **fora** |
+
+**Previsão registrada para a Fase I-b.** O 4B acerta `sin-02` (aritmética) e
+`sin-04` (seguir instrução de uma palavra) — são as duas falhas que mais
+cheiram a tamanho. Em `pag-01` e `pag-02`, que exigem ler uma página e pegar
+ironia, a previsão é que **melhore sem fechar**: 3 ou 4 acertos de 6, contra 2
+do 1,7B e 5 do 30B. Se o 4B chegar a 5, a rota síncrona fica com ele e o
+roteamento por qualidade perde a razão de existir.
+
+**O que o 4B NÃO vai resolver, e é o achado mais caro da fase:** em `sin-05`
+os **dois** modelos inventaram a política de devolução — o 1,7B disse 14 dias,
+o `30B-A3B` disse 7 dias corridos com condições de embalagem que ninguém deu a
+ele. Isso não é tamanho: é a arquitetura sem RAG. **Nenhum modelo desta família,
+em nenhum tamanho que caiba aqui, torna a rota síncrona segura para atender
+política de loja sem receber a política junto.**
+
+**Custo:** ~15 min para as 10 perguntas no 4B (2,28× o relógio do 1,7B), mais
+o download de 2,33 GiB. Nenhuma instância nova.
+
 ---
 
 ## Fase J — Prefill: a alavanca que só a rota assíncrona precisa
