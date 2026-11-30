@@ -1,0 +1,19 @@
+{
+  "fase": "I",
+  "pergunta_id": "sin-04",
+  "rota": "sincrona",
+  "anexo": null,
+  "motor": "quatro",
+  "modelo": "Qwen3-4B",
+  "topologia": "1 no",
+  "resposta": "Positivo",
+  "raciocinio": "",
+  "prompt_tokens": null,
+  "ttft_s": 4.945,
+  "tps": 2.5,
+  "tokens": 3,
+  "tokens_raciocinio": 0,
+  "relogio_s": 9,
+  "iniciado_em": "2026-11-30T17:16:17+00:00",
+  "erro": null
+}

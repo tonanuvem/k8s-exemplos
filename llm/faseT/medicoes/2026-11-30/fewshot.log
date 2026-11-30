@@ -1,0 +1,39 @@
+### esperando a R-1 do esperto terminar
+### R-1 do esperto fechou em 2026-11-30T18:22:52+00:00
+
+######## FASE T-3: few-shot no Qwen3-1.7B -- 2026-11-30T18:23:12+00:00
+bateria montada: 10 itens  (ordem: agrupada por anexo)
+aquecendo rapido (paginar o modelo do EBS)...
+  [?/?] sin-01     rapido   ttft=6.058 tps=4.01 relogio=9s 
+  [?/?] sin-02     rapido   ttft=1.361 tps=5.82 relogio=5s 
+  [?/?] sin-03     rapido   ttft=1.15 tps=0.0 relogio=4s 
+  [?/?] sin-04     rapido   ttft=1.884 tps=5.25 relogio=5s 
+  [?/?] sin-05     rapido   ttft=1.734 tps=7.54 relogio=8s 
+  [?/?] pag-01     rapido   ttft=26.176 tps=5.9 relogio=33s 
+  [?/?] pag-02     rapido   ttft=3.761 tps=5.92 relogio=21s 
+  [?/?] pag-03     rapido   ttft=2.492 tps=5.96 relogio=15s 
+  [?/?] pag-04     rapido   ttft=23.122 tps=6.12 relogio=33s 
+  [?/?] pag-05     rapido   ttft=2.219 tps=6.21 relogio=13s 
+
+pronto. 10 itens em /home/ec2-user/resultados-fase-T
+agora: python3 ./avaliar.py --resultados /home/ec2-user/resultados-fase-T
+
+######## FASE T-3: few-shot no Qwen3-4B -- 2026-11-30T18:25:44+00:00
+bateria montada: 10 itens  (ordem: agrupada por anexo)
+aquecendo quatro (paginar o modelo do EBS)...
+  [?/?] sin-01     quatro   ttft=15.543 tps=1.8 relogio=19s 
+  [?/?] sin-02     quatro   ttft=3.443 tps=2.41 relogio=7s 
+  [?/?] sin-03     quatro   ttft=2.85 tps=2.89 relogio=7s 
+  [?/?] sin-04     quatro   ttft=4.721 tps=1.77 relogio=8s 
+  [?/?] sin-05     quatro   ttft=4.396 tps=3.49 relogio=17s 
+  [?/?] pag-01     quatro   ttft=66.553 tps=2.72 relogio=81s 
+  [?/?] pag-02     quatro   ttft=9.509 tps=2.74 relogio=30s 
+  [?/?] pag-03     quatro   ttft=6.238 tps=2.73 relogio=25s 
+  [?/?] pag-04     quatro   ttft=58.429 tps=2.84 relogio=80s 
+  [?/?] pag-05     quatro   ttft=5.557 tps=2.87 relogio=35s 
+
+pronto. 10 itens em /home/ec2-user/resultados-fase-T
+agora: python3 ./avaliar.py --resultados /home/ec2-user/resultados-fase-T
+
+######## T-3 terminou -- 2026-11-30T18:30:59+00:00
+20

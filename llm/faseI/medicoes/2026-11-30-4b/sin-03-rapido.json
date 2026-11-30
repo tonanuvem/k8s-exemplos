@@ -1,0 +1,19 @@
+{
+  "fase": "I",
+  "pergunta_id": "sin-03",
+  "rota": "sincrona",
+  "anexo": null,
+  "motor": "rapido",
+  "modelo": "Qwen3-1.7B",
+  "topologia": "replicas, 1 no cada",
+  "resposta": "HTTPS é um protocolo de segurança que usa criptografia para garantir a segurança da comunicação entre o cliente e o servidor.",
+  "raciocinio": "",
+  "prompt_tokens": null,
+  "ttft_s": 1.301,
+  "tps": 8.04,
+  "tokens": 27,
+  "tokens_raciocinio": 0,
+  "relogio_s": 6,
+  "iniciado_em": "2026-11-30T00:30:44+00:00",
+  "erro": null
+}

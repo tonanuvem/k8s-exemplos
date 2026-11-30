@@ -1,0 +1,19 @@
+{
+  "fase": "I",
+  "pergunta_id": "pag-04",
+  "rota": "assincrona",
+  "anexo": "anexos/email-recebido.md",
+  "motor": "rapido",
+  "modelo": "Qwen3-1.7B",
+  "topologia": "replicas, 1 no cada",
+  "resposta": "{\"protocolo\": \"90233\", \"valor_cobrado_a_mais\": \"179,70\", \"quer_cancelar\": false, \"canal_preferido\": \"email\"}",
+  "raciocinio": "",
+  "prompt_tokens": null,
+  "ttft_s": 23.122,
+  "tps": 6.12,
+  "tokens": 45,
+  "tokens_raciocinio": 0,
+  "relogio_s": 33,
+  "iniciado_em": "2026-11-30T18:24:58+00:00",
+  "erro": null
+}

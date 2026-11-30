@@ -1,0 +1,19 @@
+{
+  "fase": "I",
+  "pergunta_id": "sin-03",
+  "rota": "sincrona",
+  "anexo": null,
+  "motor": "rapido",
+  "modelo": "Qwen3-1.7B",
+  "topologia": "replicas, 1 no cada",
+  "resposta": "HTTPS",
+  "raciocinio": "",
+  "prompt_tokens": null,
+  "ttft_s": 1.15,
+  "tps": 0.0,
+  "tokens": 1,
+  "tokens_raciocinio": 0,
+  "relogio_s": 4,
+  "iniciado_em": "2026-11-30T18:23:31+00:00",
+  "erro": null
+}

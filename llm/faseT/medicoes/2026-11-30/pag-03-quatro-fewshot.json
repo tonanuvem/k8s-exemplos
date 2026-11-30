@@ -1,0 +1,19 @@
+{
+  "fase": "I",
+  "pergunta_id": "pag-03",
+  "rota": "assincrona",
+  "anexo": "anexos/comentarios-rede.md",
+  "motor": "quatro",
+  "modelo": "Qwen3-4B",
+  "topologia": "1 no",
+  "resposta": "O app apresenta problemas com a aba de pedidos que fecha sozinho, filtro de tamanho confuso e travamento na busca. Também há reclamações sobre atendimento lento e vazamento de dados pessoais.",
+  "raciocinio": "",
+  "prompt_tokens": null,
+  "ttft_s": 6.238,
+  "tps": 2.73,
+  "tokens": 46,
+  "tokens_raciocinio": 0,
+  "relogio_s": 25,
+  "iniciado_em": "2026-11-30T18:28:39+00:00",
+  "erro": null
+}

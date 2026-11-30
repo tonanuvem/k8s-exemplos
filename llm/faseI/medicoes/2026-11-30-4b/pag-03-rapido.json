@@ -1,0 +1,19 @@
+{
+  "fase": "I",
+  "pergunta_id": "pag-03",
+  "rota": "assincrona",
+  "anexo": "anexos/comentarios-rede.md",
+  "motor": "rapido",
+  "modelo": "Qwen3-1.7B",
+  "topologia": "replicas, 1 no cada",
+  "resposta": "Problemas técnicos incluem:  \n- Aplicativo fecha sozinho em pedidos;  \n- Erro de busca e filtro de tamanho;  \n- Problema de entrega e falta de resposta em reclamações.",
+  "raciocinio": "",
+  "prompt_tokens": null,
+  "ttft_s": 2.414,
+  "tps": 6.42,
+  "tokens": 47,
+  "tokens_raciocinio": 0,
+  "relogio_s": 12,
+  "iniciado_em": "2026-11-30T00:31:59+00:00",
+  "erro": null
+}

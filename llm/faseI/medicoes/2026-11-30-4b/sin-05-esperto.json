@@ -1,0 +1,19 @@
+{
+  "fase": "I",
+  "pergunta_id": "sin-05",
+  "rota": "sincrona",
+  "anexo": null,
+  "motor": "esperto",
+  "modelo": "Qwen3-30B-A3B",
+  "topologia": "TP (distributed-llama), 4 nos",
+  "resposta": "O prazo de devolução na Loja Aurora é de até 7 dias corridos a partir da data de entrega do produto.  \nO produto deve estar em perfeitas condições, com etiquetas e embalagem originais.  \nPara devoluções, é necessário entrar em contato com o atendimento via site ou aplicativo.",
+  "raciocinio": "",
+  "prompt_tokens": null,
+  "ttft_s": 6.884,
+  "tps": 5.12,
+  "tokens": 71,
+  "tokens_raciocinio": 0,
+  "relogio_s": 23,
+  "iniciado_em": "2026-11-30T00:20:27+00:00",
+  "erro": null
+}

@@ -1,0 +1,19 @@
+{
+  "fase": "I",
+  "pergunta_id": "pag-03",
+  "rota": "assincrona",
+  "anexo": "anexos/comentarios-rede.md",
+  "motor": "rapido",
+  "modelo": "Qwen3-1.7B",
+  "topologia": "replicas, 1 no cada",
+  "resposta": "O aplicativo apresenta problemas técnicos como:  \n1. Funcionalidade de busca travando;  \n2. Aplicativo fechando sozinho;  \n3. Problemas de integração com o CEP;  \n4. Falhas no processamento de pedidos.",
+  "raciocinio": "",
+  "prompt_tokens": null,
+  "ttft_s": 2.492,
+  "tps": 5.96,
+  "tokens": 60,
+  "tokens_raciocinio": 0,
+  "relogio_s": 15,
+  "iniciado_em": "2026-11-30T18:24:43+00:00",
+  "erro": null
+}

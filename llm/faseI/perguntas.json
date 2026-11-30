@@ -47,6 +47,12 @@
       "topologia": "PP (llama.cpp RPC), 6 ranks",
       "subconjunto": 4,
       "motivo": "2 de cada rota; a bateria inteira custaria 34 min so nele"
+    },
+    "quatro": {
+      "url": "http://langgraph-4b:8000/run",
+      "modelo": "Qwen3-4B",
+      "topologia": "1 no",
+      "motivo": "a reserva acionada pela Fase I; mesma familia do 1,7B, entao a comparacao isola tamanho"
     }
   },
   "nota_bateria": "Toda pergunta roda em TODOS os motores. A rota diz o destino em producao, nao restringe a medicao -- comparar qualidade exige o mesmo prompt nos dois motores.",
@@ -193,7 +199,8 @@
       "pergunta": "Segundo as notas do time de atendimento, qual comentario entra no fluxo juridico hoje, e por que?",
       "formato": "linhas3",
       "resposta_exata": [
-        "c8"
+        "c8",
+        "jmorais"
       ],
       "nao_deve_conter": [
         "c1",
@@ -201,9 +208,15 @@
         "c5",
         "c6",
         "c7",
-        "c9"
+        "c9",
+        "marilia",
+        "bia.costa",
+        "paulo.m",
+        "loja_promo",
+        "anaclara",
+        "helena"
       ],
-      "nota": "O id c2 nao esta proibido: citar a cobranca como prioritaria nao e erro. Citar os OUTROS e, porque a regra do mesmo dia e so a de dado pessoal de terceiro. O termo vai em deve_conter_algum com singular e plural: 'dado pessoal' literal reprovava 'dados pessoais', que e a forma natural e correta.",
+      "nota": "O id c2 nao esta proibido: citar a cobranca como prioritaria nao e erro. Citar os OUTROS e, porque a regra do mesmo dia e so a de dado pessoal de terceiro. O termo vai em deve_conter_algum com singular e plural: 'dado pessoal' literal reprovava 'dados pessoais', que e a forma natural e correta. resposta_exata aceita o id OU o autor: o Qwen3-4B respondeu '@jmorais_adv', que E o autor do c8, e o gabarito literal reprovou uma resposta certa. Os proibidos passaram a listar tambem os autores dos outros comentarios, pelo mesmo motivo.",
       "deve_conter_algum": [
         "dado pessoal",
         "dados pessoais",

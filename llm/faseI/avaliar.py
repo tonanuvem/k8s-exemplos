@@ -431,9 +431,18 @@ def main():
 
     linhas, faltando = [], []
     for nome in sorted(os.listdir(a.resultados)):
-        if not nome.endswith(".json") or nome == "consolidado.jsonl":
+        # "._nome.json" e lixo de AppleDouble: o tar do macOS cria um desses
+        # por arquivo, o glob do shell os pula (comecam com ponto) e o
+        # os.listdir NAO -- o sintoma e um UnicodeDecodeError num arquivo que
+        # pelo ls nem existe.
+        if nome.startswith("._") or not nome.endswith(".json"):
             continue
-        res = json.load(open(os.path.join(a.resultados, nome)))
+        if nome in ("consolidado.jsonl", "bateria.json"):
+            continue
+        # encoding explicito: sem ele o Python usa o do locale da maquina, e
+        # um master com locale C leria como ASCII.
+        with open(os.path.join(a.resultados, nome), encoding="utf-8") as fh:
+            res = json.load(fh)
         p = por_id.get(res.get("pergunta_id"))
         if not p:
             faltando.append(nome); continue
@@ -443,9 +452,9 @@ def main():
         print("nenhum resultado em " + a.resultados, file=sys.stderr); sys.exit(1)
 
     campos = list(linhas[0].keys())
-    with open(os.path.join(a.resultados, "resultados.csv"), "w", newline="") as f:
+    with open(os.path.join(a.resultados, "resultados.csv"), "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=campos); w.writeheader(); w.writerows(linhas)
-    with open(os.path.join(a.resultados, "consolidado.jsonl"), "w") as f:
+    with open(os.path.join(a.resultados, "consolidado.jsonl"), "w", encoding="utf-8") as f:
         for l in linhas:
             f.write(json.dumps(l, ensure_ascii=False) + "\n")
 
@@ -545,7 +554,7 @@ def main():
         md += [f"- arquivos sem pergunta no gabarito: {', '.join(faltando)}"]
 
     saida = os.path.join(a.resultados, "resultados.md")
-    open(saida, "w").write("\n".join(md) + "\n")
+    open(saida, "w", encoding="utf-8").write("\n".join(md) + "\n")
     print("\n".join(md))
     print("\nescrito: resultados.csv, resultados.md, consolidado.jsonl em " + a.resultados, file=sys.stderr)
 

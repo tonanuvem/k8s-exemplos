@@ -679,6 +679,21 @@ E uma alternativa que também cabe, se houver tempo: baixar um modelo **já
 afinado** da mesma família e medir as mesmas 10 perguntas. Isso transforma
 "fine-tuning" de hipótese em experimento, sem treinar nada.
 
+> **MEDIDO em 30/11/2026 — a previsão falhou.** Escrita completa em
+> [`faseT/README.md`](faseT/README.md); dados crus em `faseT/medicoes/2026-11-30/`.
+> O Q1 (indicador objetivo) **não mudou em nenhuma das 10 perguntas, em nenhum
+> dos dois motores** — nem `sin-04`, nem `sin-02`. O que mudou foi **forma**:
+> nota síncrona 0,52 → 0,60 no `1.7B` e 0,89 → **1,00** no `4B`, e nota
+> assíncrona **piorou** nos dois (0,71 → 0,54 e 0,82 → 0,77), porque os três
+> exemplos ensinaram **brevidade** — certa para o chatbot, errada para a
+> triagem, onde a tarefa é enumerar. O único "aprendeu a admitir ignorância"
+> (`sin-05` no `1.7B`) foi **cópia quase literal** do exemplo que ensinava
+> aquilo, contaminação que o `perguntas.json` já registrava antes da corrida.
+> Custo: TTFT **não se move** (1,51 → 1,53 s e 3,91 → 3,85 s, descartado o
+> primeiro item, que paga a paginação do EBS), vazão igual. Conclusão:
+> **few-shot move forma e não move fato** — então fine-tuning não substitui
+> RAG, ele ensina *como* responder enquanto o RAG fornece *o que* responder.
+
 ## A agenda de amanhã, e por que ela tem dois arranjos
 
 Os dois não convivem: o `gpt-oss` ocupa os seis nós.

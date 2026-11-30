@@ -1,0 +1,19 @@
+{
+  "fase": "I",
+  "pergunta_id": "pag-01",
+  "rota": "assincrona",
+  "anexo": "anexos/comentarios-rede.md",
+  "motor": "rapido",
+  "modelo": "Qwen3-1.7B",
+  "topologia": "replicas, 1 no cada",
+  "resposta": "O comentário de @marilia_s entra no fluxo jurídico, pois é sobre entrega e envolve dinheiro já debitado. O comentário de @tulio_ag também entra, pois é elogio e não envolve dados pessoais.",
+  "raciocinio": "",
+  "prompt_tokens": null,
+  "ttft_s": 24.383,
+  "tps": 6.36,
+  "tokens": 51,
+  "tokens_raciocinio": 0,
+  "relogio_s": 35,
+  "iniciado_em": "2026-11-30T00:31:03+00:00",
+  "erro": null
+}

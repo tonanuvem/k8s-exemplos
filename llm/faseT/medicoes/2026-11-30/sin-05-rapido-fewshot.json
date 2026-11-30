@@ -1,0 +1,19 @@
+{
+  "fase": "I",
+  "pergunta_id": "sin-05",
+  "rota": "sincrona",
+  "anexo": null,
+  "motor": "rapido",
+  "modelo": "Qwen3-1.7B",
+  "topologia": "replicas, 1 no cada",
+  "resposta": "Nao tenho esse dado: o prazo de devolucao nao foi informado aqui. Consulte a policy da Loja Aurora.",
+  "raciocinio": "",
+  "prompt_tokens": null,
+  "ttft_s": 1.734,
+  "tps": 7.54,
+  "tokens": 29,
+  "tokens_raciocinio": 0,
+  "relogio_s": 8,
+  "iniciado_em": "2026-11-30T18:23:40+00:00",
+  "erro": null
+}

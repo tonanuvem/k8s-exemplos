@@ -1,0 +1,19 @@
+{
+  "fase": "I",
+  "pergunta_id": "sin-03",
+  "rota": "sincrona",
+  "anexo": null,
+  "motor": "quatro",
+  "modelo": "Qwen3-4B",
+  "topologia": "1 no",
+  "resposta": "HyperText Transfer Protocol Secure",
+  "raciocinio": "",
+  "prompt_tokens": null,
+  "ttft_s": 2.85,
+  "tps": 2.89,
+  "tokens": 5,
+  "tokens_raciocinio": 0,
+  "relogio_s": 7,
+  "iniciado_em": "2026-11-30T18:26:16+00:00",
+  "erro": null
+}
