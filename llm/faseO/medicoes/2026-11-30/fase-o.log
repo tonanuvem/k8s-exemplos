@@ -1,0 +1,50 @@
+
+######## conferindo os 59 GiB no node6 -- 2026-11-30T18:48:13Z
+job.batch/baixar-modelo-gptoss condition met
+tamanho no disco: 63387346208  (esperado: 63387346208)
+
+######## derrubando as rotas (o arranjo do gpt-oss e exclusivo) -- 2026-11-30T18:51:32Z
+deployment.apps "motor-rapido" deleted from llm namespace
+deployment.apps "motor-4b" deleted from llm namespace
+deployment.apps "motor-esperto" deleted from llm namespace
+deployment.apps "dworker-esperto-1" deleted from llm namespace
+deployment.apps "dworker-esperto-2" deleted from llm namespace
+deployment.apps "dworker-esperto-3" deleted from llm namespace
+esperando os pods sairem...
+baixar-modelo-dllama-jq6sv Completed node5
+baixar-modelo-gptoss-8qx5b Completed node6
+langgraph-4b-6fd5f5ccc7-vf9z7 Running node5
+langgraph-58b768ffbf-vl2zz Running node5
+langgraph-esperto-84894cb69c-876zv Running node5
+langgraph-rapido-749d6cd8d9-hc26m Running node5
+n8n-76ff98f699-vbc5v Running node5
+
+######## subindo os seis ranks e o coordenador -- 2026-11-30T18:52:08Z
+service/rank1 created
+service/rank2 created
+service/rank3 created
+service/rank4 created
+deployment.apps/rank1 created
+deployment.apps/rank2 created
+deployment.apps/rank3 created
+deployment.apps/rank4 created
+service/rank5 created
+service/rank6 created
+deployment.apps/rank5 created
+deployment.apps/rank6 created
+Waiting for deployment "rank1" rollout to finish: 0 of 1 updated replicas are available...
+deployment "rank1" successfully rolled out
+deployment "rank2" successfully rolled out
+Waiting for deployment "rank3" rollout to finish: 0 of 1 updated replicas are available...
+deployment "rank3" successfully rolled out
+deployment "rank4" successfully rolled out
+deployment "rank5" successfully rolled out
+deployment "rank6" successfully rolled out
+deployment.apps/motor-fase-h created
+service/motor-teto created
+deployment.apps/langgraph-teto created
+service/langgraph-teto created
+
+######## esperando o motor carregar 59 GiB pelos ranks (previsto ~10 min) -- 2026-11-30T18:52:23Z
+Waiting for deployment "motor-fase-h" rollout to finish: 0 of 1 updated replicas are available...
+error: deployment "motor-fase-h" exceeded its progress deadline

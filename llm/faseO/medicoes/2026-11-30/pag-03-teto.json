@@ -1,0 +1,19 @@
+{
+  "fase": "I",
+  "pergunta_id": "pag-03",
+  "rota": "assincrona",
+  "anexo": "anexos/comentarios-rede.md",
+  "motor": "teto",
+  "modelo": "gpt-oss-120b",
+  "topologia": "PP (llama.cpp RPC), 6 ranks",
+  "resposta": "- O app fecha inesperadamente ao abrir a aba “Pedidos” (iPhone 13, versão mais recente) mesmo após reinstalação.  \n- O filtro de tamanho continua confuso, dificultando a seleção correta de produtos.  \n- (Observação) Apesar da atualização ter acelerado a busca, ainda há problemas de usabilidade nos filtros.",
+  "raciocinio": "",
+  "prompt_tokens": null,
+  "ttft_s": 82.042,
+  "tps": 1.78,
+  "tokens": 71,
+  "tokens_raciocinio": 0,
+  "relogio_s": 124,
+  "iniciado_em": "2026-11-30T19:33:23+00:00",
+  "erro": null
+}

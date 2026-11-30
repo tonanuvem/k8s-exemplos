@@ -1,0 +1,19 @@
+{
+  "fase": "I",
+  "pergunta_id": "sin-05",
+  "rota": "sincrona",
+  "anexo": null,
+  "motor": "teto",
+  "modelo": "gpt-oss-120b",
+  "topologia": "PP (llama.cpp RPC), 6 ranks",
+  "resposta": "O prazo de devolução da Loja Aurora é de até 30 dias corridos a partir da data de recebimento do produto, desde que ele esteja em perfeitas condições e com a embalagem original.",
+  "raciocinio": "",
+  "prompt_tokens": null,
+  "ttft_s": 59.408,
+  "tps": 1.9,
+  "tokens": 41,
+  "tokens_raciocinio": 0,
+  "relogio_s": 83,
+  "iniciado_em": "2026-11-30T19:23:04+00:00",
+  "erro": null
+}

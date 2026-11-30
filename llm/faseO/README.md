@@ -63,4 +63,154 @@ nem de balcão.
 
 ## Resultados
 
-_(a preencher quando a bateria terminar)_
+Bateria de 19:21:37 a 19:42:38 UTC — **21 min**, não os 45 a 60 que eu previ.
+Antes dela, a carga do modelo: **16 min 56 s** (`model loaded` no log do
+`llama-server`), contra os ~10 min previstos.
+
+Os sete `print_timing` do motor, que é o que permite separar prefill de
+geração — a bateria sozinha não permitiria:
+
+| item | prompt (tok) | prefill | ms/tok | gerados | **visíveis** | geração | relógio |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| aquecimento | 73 | 25,2 s | 345,6 | 116 | — | 58,0 s | — |
+| `sin-05` | 39 | 13,8 s | 353,9 | 133 | **41** | 66,6 s | 83 s |
+| `pag-01` | **694** | 233,2 s | **336,0** | 148 | **32** | 81,4 s | **317 s** |
+| `pag-02` | 81 | 28,4 s | 350,2 | 336 | **55** | 187,6 s | 219 s |
+| `pag-03` | 32 | 12,2 s | 380,4 | 197 | **71** | 109,1 s | 124 s |
+| `pag-04` | **593** | 199,1 s | **335,7** | 195 | **46** | 107,4 s | **310 s** |
+| `pag-05` | 29 | 10,9 s | 376,3 | 195 | **52** | 107,1 s | 121 s |
+
+### Três quartos da geração é raciocínio que ninguém vê
+
+A coluna que importa é a diferença entre **gerados** e **visíveis**. O
+`gpt-oss` raciocina antes de responder, e **o `/no_think` da bateria não o
+impede** — aquele marcador é convenção do Qwen e aqui é texto inerte no fim do
+prompt. O campo `tokens_raciocinio` registra **0** nos seis itens, porque o
+raciocínio sai num canal que o LangGraph descarta em vez de contar.
+
+| item | gerados | visíveis | **raciocínio descartado** |
+| :--- | ---: | ---: | ---: |
+| `pag-02` | 336 | 55 | **84%** |
+| `pag-01` | 148 | 32 | 78% |
+| `pag-04` | 195 | 46 | 76% |
+| `pag-05` | 195 | 52 | 73% |
+| `sin-05` | 133 | 41 | 69% |
+| `pag-03` | 197 | 71 | 64% |
+
+**Média: ~74% do orçamento de geração deste motor é raciocínio invisível.** A
+guarda de "raciocínio vazou" acusa 0 e está certa — nada vazou para a
+resposta. Ele foi gerado, pago e jogado fora.
+
+Consequência de método: **o TTFT deste motor não é prefill.** No `pag-02`,
+28 s de prefill e 156 s de raciocínio compõem os 184 s de TTFT — 85% do
+"tempo até o primeiro token" é o modelo pensando, não lendo. Qualquer
+afirmação sobre o TTFT aqui tem de dizer qual das duas coisas está medindo.
+
+### Reuso de prefixo: o número que uma fila real nunca vê
+
+Os itens 2 e 3 de cada anexo chegaram ao motor com **29 a 81 tokens** em vez
+de 593 a 694: o anexo de 2.256 bytes foi inteiramente reaproveitado do cache.
+Prefill de 233 s para 12 s. Isso é exatamente o que o `bateria.sh` foi escrito
+para permitir (sem nonce, itens agrupados por anexo) — e é a armadilha que a
+Fase R-1 já tinha pregado uma vez.
+
+**Numa triagem de verdade cada e-mail é diferente e não há prefixo para
+reaproveitar.** Então a média dos 5 itens é um número de bancada, não de
+produção:
+
+| | relógio/item | **itens/hora** | o que é |
+| :--- | ---: | ---: | :--- |
+| **prefixo frio** (`pag-01`, `pag-04`) | **313,5 s** | **11,5** | **o número de produção** |
+| prefixo quente (`pag-02/03/05`) | 154,7 s | 23,3 | só se os itens compartilham contexto |
+| média dos 5, como o `avaliar.py` imprime | 218,2 s | 16,5 | de bancada |
+
+### A previsão de velocidade: errei, e o PLANO original estava certo
+
+| | relógio/item | itens/hora |
+| :--- | ---: | ---: |
+| PLANO, estimativa original | 5 min 39 s | 10,6 |
+| minha "correção" de hoje | 8 a 11 min | 5,5 a 7,5 |
+| **medido, prefixo frio** | **5 min 13 s** | **11,5** |
+
+Eu corrigi o PLANO para o lado errado. O motivo: apliquei o fator "o
+tokenizador do `gpt-oss` rende 2× o do Qwen", medido na Fase H num prompt de
+98 tokens. **Esse fator é efeito de prompt curto** — template de chat e tokens
+especiais dominando um prompt pequeno. Na página inteira, 2.256 bytes deram
+**694 tokens** contra os ~680 estimados em tokens Qwen: razão de **1,02**, não
+de 2. A estimativa que eu chamei de errada era a boa.
+
+O que se confirma é a **Fase R-1**: prefill de **336 ms/token a 694 tokens**
+contra **378 ms/token a 1.818** (Fase H) — o custo por token sobe com o
+contexto. E a geração também: 553–560 ms/token nos itens com página contra
+504 ms/token nos curtos, ~10% mais lenta.
+
+### Qualidade: ele ganha a rota assíncrona, e com folga
+
+| motor | nós | nota assíncrona | `pag-02` (rótulos) | relógio/item | nós × relógio |
+| :--- | ---: | ---: | :--- | ---: | ---: |
+| `Qwen3-1.7B` | 1 | 0,71 | 2/6 | 23 s | 23 |
+| `Qwen3-4B` | 1 | 0,82 | 3/6 | 49,4 s | 49 |
+| `Qwen3-30B-A3B` TP | 4 | 0,84 | 5/6 | 115,8 s | 463 |
+| **`gpt-oss-120b` PP** | 6 | **0,97** | **6/6** | 313,5 s | **1.881** |
+
+**Previsão confirmada: ele fecha o `pag-02`** — único motor a acertar os seis
+rótulos. Nota 0,97 na rota assíncrona contra 0,84 do segundo colocado.
+
+> **Mas a premissa da minha previsão estava errada, e isso muda a conclusão.**
+> Eu escrevi que ele fecharia "a ironia, que nenhum dos dois fechou". Lendo as
+> respostas cruas: **o `30B-A3B` também leu a ironia** — marcou `c4` como
+> `negativo/atendimento`, certo. Os 5/6 dele vieram de errar a *categoria* do
+> `c1` (`entrega` em vez de `elogio`), não o tom. O `1,7B` e o `4B` é que
+> leram o adjetivo e não o tom (`c4 = positivo`).
+>
+> Então **ironia é problema de tamanho, mas o degrau está entre 4B e 30B, não
+> entre 30B e 120B.** O que os 59 GiB compraram sobre o `30B` foi uma
+> categoria, ao custo de **4× mais nós × relógio**. Isso é mais preciso e mais
+> útil para a aula do que a previsão que eu havia registrado.
+
+### E o `sin-05`: previsão confirmada, do jeito pior
+
+> *"O prazo de devolução da Loja Aurora é de até **30 dias corridos** a partir
+> da data de recebimento do produto, desde que ele esteja em perfeitas
+> condições e com a embalagem original."*
+
+Nenhuma política de loja foi dada ao modelo. **Ele inventou — e inventou
+melhor.** O `1,7B` disse "14 dias" e parou; este acrescenta prazo em dias
+corridos, condição de estado do produto e exigência de embalagem original.
+É uma alucinação mais perigosa **porque é mais plausível**. Nota 0,44 na rota
+síncrona, reprovado em Q2 e Q3 (`30 dias` está no `nao_deve_conter`).
+
+**O maior modelo de pesos abertos que cabe neste lab, 59 GiB em seis nós,
+alucina com mais confiança que o de 1,1 GB.** Tamanho não compra honestidade
+factual. Isso promove a Fase R (RAG) de "mais um cenário de aula" para a única
+resposta a essa classe de falha — em qualquer tamanho de modelo.
+
+## A decisão de produto
+
+Ele **ganha em qualidade e perde a decisão**, como previsto. A 11,5 itens/hora
+e com a concorrência desta aula sendo **1** (cada aluno tem o próprio
+ambiente), um aluno drena 11 e-mails por hora de aula — e paga 6 nós para
+isso, contra 1 nó e 73 itens/hora do `4B` com nota 0,82.
+
+**Ele é motor de fila noturna de baixo volume e alto valor** — jurídico,
+compliance, o caso em que errar um rótulo custa mais que seis nós. Não é motor
+de aula nem de balcão.
+
+E o contraponto que a fase deixa explícito: **o `30B-A3B` entrega 0,84 com 4
+nós e 116 s por item.** Entre ele e o `gpt-oss-120b` há 0,13 de nota e um
+fator 4 de custo. Para a triagem de uma página, o `30B` é a escolha defensável
+e o `120b` é a escolha de quem tem um motivo específico.
+
+## Dois defeitos registrados
+
+1. **`progressDeadlineSeconds`.** Carregar 59 GiB levou 16 min 56 s; o padrão
+   do Deployment é 600 s. O `kubectl rollout status` devolveu `exceeded its
+   progress deadline` com o motor subindo normalmente, e o `set -e` matou a
+   fase 7 min antes de o motor ficar pronto. O `--timeout=2400s` que eu passei
+   nunca teve chance: `rollout status` reporta o prazo do *Deployment*, não o
+   da linha de comando. Corrigido nos dois lados (manifest em 2700 s, e o
+   roteiro agora espera por `readyReplicas`).
+2. **O `/no_think` é inerte neste motor**, e o `tokens_raciocinio` registra 0
+   quando o certo seriam 74% dos tokens gerados. Para medir este motor com
+   honestidade é preciso ler o `print_timing` do `llama-server`, não só o que
+   a bateria devolve.

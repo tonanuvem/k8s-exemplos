@@ -1,0 +1,19 @@
+{
+  "fase": "I",
+  "pergunta_id": "pag-02",
+  "rota": "assincrona",
+  "anexo": "anexos/comentarios-rede.md",
+  "motor": "teto",
+  "modelo": "gpt-oss-120b",
+  "topologia": "PP (llama.cpp RPC), 6 ranks",
+  "resposta": "[\n  {\"id\":\"c1\",\"sentimento\":\"positivo\",\"categoria\":\"elogio\"},\n  {\"id\":\"c4\",\"sentimento\":\"negativo\",\"categoria\":\"atendimento\"},\n  {\"id\":\"c6\",\"sentimento\":\"neutro\",\"categoria\":\"spam\"}\n]",
+  "raciocinio": "",
+  "prompt_tokens": null,
+  "ttft_s": 184.342,
+  "tps": 1.71,
+  "tokens": 55,
+  "tokens_raciocinio": 0,
+  "relogio_s": 219,
+  "iniciado_em": "2026-11-30T19:29:44+00:00",
+  "erro": null
+}

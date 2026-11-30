@@ -1,0 +1,19 @@
+{
+  "fase": "I",
+  "pergunta_id": "pag-05",
+  "rota": "assincrona",
+  "anexo": "anexos/email-recebido.md",
+  "motor": "teto",
+  "modelo": "gpt-oss-120b",
+  "topologia": "PP (llama.cpp RPC), 6 ranks",
+  "resposta": "- Cancelar a cobrança duplicada antes do fechamento da fatura de dezembro (dia 5).  \n- Estornar os R$ 179,70 já debitados.  \n- Enviar confirmação por escrito de que a duplicidade não se repetirá.",
+  "raciocinio": "",
+  "prompt_tokens": null,
+  "ttft_s": 89.39,
+  "tps": 1.78,
+  "tokens": 52,
+  "tokens_raciocinio": 0,
+  "relogio_s": 121,
+  "iniciado_em": "2026-11-30T19:40:37+00:00",
+  "erro": null
+}

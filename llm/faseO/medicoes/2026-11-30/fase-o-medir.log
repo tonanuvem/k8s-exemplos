@@ -1,0 +1,49 @@
+
+######## FASE O: 6 itens no gpt-oss-120b (5 assincronos + sin-05) -- 2026-11-30T19:21:37Z
+itens: pag-01 pag-02 pag-03 pag-04 pag-05 sin-05
+bateria montada: 6 itens  (ordem: agrupada por anexo)
+aquecendo teto (paginar o modelo do EBS)...
+  [?/?] sin-05     teto     ttft=59.408 tps=1.9 relogio=83s 
+  [?/?] pag-01     teto     ttft=296.927 tps=1.75 relogio=317s 
+  [?/?] pag-02     teto     ttft=184.342 tps=1.71 relogio=219s 
+  [?/?] pag-03     teto     ttft=82.042 tps=1.78 relogio=124s 
+  [?/?] pag-04     teto     ttft=281.07 tps=1.77 relogio=310s 
+  [?/?] pag-05     teto     ttft=89.39 tps=1.78 relogio=121s 
+
+pronto. 6 itens em /home/ec2-user/resultados-fase-O
+agora: python3 ./avaliar.py --resultados /home/ec2-user/resultados-fase-O
+
+######## FASE O terminou -- 2026-11-30T19:42:38Z
+total 40
+drwxrwxr-x.  2 ec2-user ec2-user   150 Nov 30 19:42 .
+drwx------. 27 ec2-user ec2-user 16384 Nov 30 19:21 ..
+-rw-rw-r--.  1 ec2-user ec2-user   582 Nov 30 19:29 pag-01-teto.json
+-rw-rw-r--.  1 ec2-user ec2-user   648 Nov 30 19:33 pag-02-teto.json
+-rw-rw-r--.  1 ec2-user ec2-user   750 Nov 30 19:35 pag-03-teto.json
+-rw-rw-r--.  1 ec2-user ec2-user   555 Nov 30 19:40 pag-04-teto.json
+-rw-rw-r--.  1 ec2-user ec2-user   628 Nov 30 19:42 pag-05-teto.json
+-rw-rw-r--.  1 ec2-user ec2-user   581 Nov 30 19:24 sin-05-teto.json
+
+######## FASE O: 6 itens no gpt-oss-120b (5 assincronos + sin-05) -- 2026-11-30T19:42:38Z
+itens: pag-01 pag-02 pag-03 pag-04 pag-05 sin-05
+bateria montada: 6 itens  (ordem: agrupada por anexo)
+  [1/6] sin-05/teto -- ja respondida, pulando
+  [2/6] pag-01/teto -- ja respondida, pulando
+  [3/6] pag-02/teto -- ja respondida, pulando
+  [4/6] pag-03/teto -- ja respondida, pulando
+  [5/6] pag-04/teto -- ja respondida, pulando
+  [6/6] pag-05/teto -- ja respondida, pulando
+
+pronto. 6 itens em /home/ec2-user/resultados-fase-O
+agora: python3 ./avaliar.py --resultados /home/ec2-user/resultados-fase-O
+
+######## FASE O terminou -- 2026-11-30T19:42:38Z
+total 40
+drwxrwxr-x.  2 ec2-user ec2-user   150 Nov 30 19:42 .
+drwx------. 27 ec2-user ec2-user 16384 Nov 30 19:21 ..
+-rw-rw-r--.  1 ec2-user ec2-user   582 Nov 30 19:29 pag-01-teto.json
+-rw-rw-r--.  1 ec2-user ec2-user   648 Nov 30 19:33 pag-02-teto.json
+-rw-rw-r--.  1 ec2-user ec2-user   750 Nov 30 19:35 pag-03-teto.json
+-rw-rw-r--.  1 ec2-user ec2-user   555 Nov 30 19:40 pag-04-teto.json
+-rw-rw-r--.  1 ec2-user ec2-user   628 Nov 30 19:42 pag-05-teto.json
+-rw-rw-r--.  1 ec2-user ec2-user   581 Nov 30 19:24 sin-05-teto.json
