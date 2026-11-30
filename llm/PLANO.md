@@ -491,6 +491,126 @@ de 240 existe para tolerar o carregamento e, de quebra, tolera o defeito.
 
 ---
 
+## Fase O — o `gpt-oss-120b` na rota assíncrona
+
+A Fase H respondeu "roda?". Esta responde "**serve para quê?**" — e a rota
+assíncrona é o primeiro lugar deste projeto onde 59 GiB fazem sentido, porque
+ninguém espera.
+
+**O custo, derivado do que já foi medido** (prefill 378 ms/token, geração
+longa 1,61 tok/s):
+
+| motor | por item de triagem | itens/hora | custo relativo |
+| :--- | ---: | ---: | ---: |
+| `Qwen3-1.7B` | 1 min 2 s | 57,8 | 1,0× |
+| `Qwen3-30B-A3B` TP | 1 min 43 s | 35,1 | 6,6× |
+| **`gpt-oss-120b` PP** | **5 min 39 s** | **10,6** | **38,1×** |
+
+O custo relativo é nós × relógio, então não depende de preço: **triar um
+e-mail no modelo de 59 GiB custa 38 vezes o do pequeno**.
+
+**Como medir.** As 5 perguntas assíncronas da bateria — 28 min de relógio.
+Mas o arranjo é **exclusivo**: 6 ranks mais coordenador ocupam os seis nós, e
+nem as réplicas do balcão nem o TP do 30B convivem com ele. A sessão custa
+~7 min 30 s de download (59,03 GiB a 134 MB/s, arquivo único, sem emenda),
+~10 min de carga nos ranks e os 28 min de bateria.
+
+**Previsão registrada.** Ele **ganha em qualidade** — fecha `pag-02` (a
+ironia), que nenhum dos dois fechou, e acerta 5 ou 6 de 6. E **perde a decisão
+mesmo ganhando**: a 10,6 itens/hora, uma turma de 30 leva 2 h 50 min para
+drenar. Ele é motor de fila noturna de baixo volume e alto valor, não de aula.
+Se ele **não** fechar a ironia, a conclusão é mais dura e mais interessante:
+ironia não é problema de tamanho.
+
+**E o que ele NÃO resolve:** `sin-05`. Previsão explícita — ele também inventa
+a política de devolução, porque isso não é tamanho, é ausência de RAG.
+
+---
+
+## Fase R — RAG assíncrono: quantas páginas cabem numa aula
+
+Duas perguntas diferentes, e só uma precisa de infraestrutura nova.
+
+### R-1 — o orçamento de contexto (sem nada novo)
+
+A pergunta "quantas páginas o RAG pode consumir" **não é sobre a janela de
+contexto do modelo**: é sobre o prefill, que este projeto já mede em ms por
+token. Com N páginas de contexto, o item custa `N × 650 × prefill + geração`.
+
+| | **1 usuário, resposta em até 5 min** | **turma de 30, fila drena em 50 min** | turma de 30, duas aulas (1 h 40) |
+| :--- | ---: | ---: | ---: |
+| `Qwen3-1.7B` | **10 páginas** | **2,5 páginas** | 6,3 |
+| `Qwen3-30B-A3B` TP | **3,7 páginas** | **1,0 página** | 2,4 |
+| `gpt-oss-120b` PP | 0,8 página | **zero** | 0,4 |
+
+**A resposta curta, então: numa aula com turma, o orçamento de RAG é de uma a
+duas páginas e meia por pergunta.** Para um usuário só, sobe para 3,7 no motor
+esperto e 10 no rápido. E o `gpt-oss-120b` **não cabe em aula nenhuma com
+turma**: a 50 minutos de fila ele não tem orçamento nem para a geração, quanto
+mais para contexto.
+
+**Como medir:** as mesmas perguntas com 1, 2, 4 e 8 páginas de contexto real,
+nos dois motores — 20 min no `30B-A3B` e 9 min no `1.7B`. Nenhuma
+infraestrutura nova, nenhum embedder, nenhum banco vetorial.
+
+**Previsão registrada:** o relógio cresce **linearmente** com o número de
+páginas, porque prefill é linear em tokens, e o coeficiente angular é o
+prefill já medido (111 e 40 ms/token). Se crescer mais que linear, há algo na
+janela de KV que ninguém deste projeto entendeu ainda, e vale parar para olhar.
+
+### R-2 — o RAG de verdade, e a primeira pergunta dele
+
+**A primeira pergunta do RAG é a `sin-05`** — o prazo de devolução que os dois
+modelos inventaram na Fase I. Com a política da loja no corpus, a resposta
+certa passa a estar disponível, e a pergunta deixa de medir honestidade para
+medir recuperação. É o fecho do achado mais caro da fase anterior, e por isso
+o corpus começa por `faseR/politica-loja.md`.
+
+**O custo de indexar, previsto pela régua de parâmetros ativos** — embedding é
+uma passada só, igual a prefill, então a régua se aplica:
+
+| embedder | previsto | páginas/min | 1.000 páginas |
+| :--- | ---: | ---: | ---: |
+| `MiniLM` (22M) | 0,52 ms/token | **178** | **5 min 36 s** |
+| `e5-small` (118M) | 2,78 ms/token | 33 | 30 min |
+| `bge-m3` (568M) | 13,4 ms/token | 6,9 | 2 h 25 min |
+
+**Indexar não é o gargalo** — mil páginas em 6 minutos com o menor. O gargalo
+continua sendo o prefill na hora de responder, e é por isso que R-1 vem antes:
+não adianta indexar dez mil páginas se só uma entra no prompt.
+
+**Previsão registrada:** com a política no contexto, os dois motores acertam
+`sin-05`; e o `1.7B`, que inventou "14 dias", passa a acertar — **o que
+mostraria que o erro era de informação, não de tamanho.** Se ele continuar
+errando com a resposta na frente, aí sim é tamanho, e é um resultado muito
+mais forte a favor do modelo maior.
+
+---
+
+## A agenda de amanhã, e por que ela tem dois arranjos
+
+Os dois não convivem: o `gpt-oss` ocupa os seis nós.
+
+**Arranjo A — as rotas no ar** (`30B-A3B` TP + réplicas do `1.7B`)
+
+| | relógio |
+| :--- | ---: |
+| Fase I-b: 10 perguntas no `Qwen3-4B`, rota síncrona | ~15 min + 2,33 GiB |
+| Fase R-1: contexto de 1, 2, 4 e 8 páginas no `30B-A3B` | 20 min |
+| Fase R-1: o mesmo no `Qwen3-1.7B` | 9 min |
+
+**Arranjo B — só o `gpt-oss`**, depois de derrubar tudo
+
+| | relógio |
+| :--- | ---: |
+| download de 59,03 GiB | ~7 min 30 s |
+| carga nos 6 ranks | ~10 min |
+| 5 perguntas assíncronas | 28 min |
+
+**A ordem importa:** A primeiro, porque é barato e não exige download grande;
+B depois, porque derruba as rotas e o caminho de volta custa outra subida.
+Total: ~45 min no A e ~46 min no B, mais as transições.
+
 ## Ordem, e por quê
 
 ```
