@@ -381,7 +381,17 @@ exportados da instância que rodou — fluxo escrito à mão não é verificáve
 
 ---
 
-## Fase L — Uma turma de verdade, agora com duas respostas
+## Fase L — concorrência (reenquadrada: a aula não compartilha cluster)
+
+> **Esta fase perdeu o status de requisito.** Cada aluno tem o próprio
+> ambiente e roda sozinho: a concorrência de produção é **1**. O que está
+> abaixo continua válido como medição de carga — e como resposta à pergunta
+> "e se um dia compartilharem?" —, mas não decide mais nada do desenho. Pela
+> mesma razão, **as réplicas da Fase G deixam de ser a recomendação de
+> produção** e passam a ser um resultado medido de um cenário que esta aula
+> não tem.
+
+### O enunciado original, mantido como medição
 
 A Fase G mediu até 8 simultâneas com prompt curto: 23,48 tok/s com 4, 19,89
 com 8. Uma turma tem 30. **A divisão em rotas transforma esta fase em dois
@@ -537,17 +547,25 @@ A pergunta "quantas páginas o RAG pode consumir" **não é sobre a janela de
 contexto do modelo**: é sobre o prefill, que este projeto já mede em ms por
 token. Com N páginas de contexto, o item custa `N × 650 × prefill + geração`.
 
-| | **1 usuário, resposta em até 5 min** | **turma de 30, fila drena em 50 min** | turma de 30, duas aulas (1 h 40) |
-| :--- | ---: | ---: | ---: |
-| `Qwen3-1.7B` | **10 páginas** | **2,5 páginas** | 6,3 |
-| `Qwen3-30B-A3B` TP | **3,7 páginas** | **1,0 página** | 2,4 |
-| `gpt-oss-120b` PP | 0,8 página | **zero** | 0,4 |
+**A concorrência desta aula é UM.** Cada aluno tem o próprio ambiente e roda
+os próprios testes, comparando pelo chat — não há várias perguntas em paralelo
+no mesmo cluster. Então a conta que vale é por aluno e por paciência, não por
+turma:
 
-**A resposta curta, então: numa aula com turma, o orçamento de RAG é de uma a
-duas páginas e meia por pergunta.** Para um usuário só, sobe para 3,7 no motor
-esperto e 10 no rápido. E o `gpt-oss-120b` **não cabe em aula nenhuma com
-turma**: a 50 minutos de fila ele não tem orçamento nem para a geração, quanto
-mais para contexto.
+| quanto o aluno aceita esperar | `Qwen3-1.7B` | `Qwen3-4B` | `Qwen3-30B-A3B` TP | `gpt-oss-120b` |
+| :--- | ---: | ---: | ---: | ---: |
+| 1 minuto | **0,9 pág** | 0 | 0,4 | 0 |
+| **2 minutos** | **3,2 pág** | 0,7 | **1,2 pág** | 0,1 |
+| 5 minutos | **10,1 pág** | 3,5 | 3,7 | 0,8 |
+
+**A resposta curta: com dois minutos de paciência, o orçamento de RAG é de ~3
+páginas no motor rápido e ~1 página no esperto.** Com cinco minutos sobe para
+10 e 3,7. O `gpt-oss-120b` não passa de **uma página nem com cinco minutos** —
+e é por isso que ele não é motor de RAG, é motor de fila.
+
+Se algum dia a aula compartilhar um cluster, a conta muda feio: com 30 alunos
+em fila drenando em 50 min, cai para 2,5 páginas no rápido, 1,0 no esperto e
+**zero** no `gpt-oss`. Mas esse não é o cenário desta aula.
 
 **Como medir:** as mesmas perguntas com 1, 2, 4 e 8 páginas de contexto real,
 nos dois motores — 20 min no `30B-A3B` e 9 min no `1.7B`. Nenhuma
@@ -587,6 +605,80 @@ mais forte a favor do modelo maior.
 
 ---
 
+## Fase T — fine-tuning: o que ele resolve, e o que custa
+
+A pergunta: **um modelo afinado não daria qualidade melhor que o RAG, sem
+pagar o prefill do contexto?** Vale como cenário de aula, e a resposta tem
+três partes — duas delas já respondidas por aritmética.
+
+### T-0 — não cabe no lab, e a conta diz por quanto
+
+Treinar custa ~2,5 vezes uma passada direta por token (direta mais retro, com
+LoRA), e a passada direta é o prefill que este projeto já mede:
+
+| modelo | LoRA mínima (200 ex. × 300 tok × 3 épocas) | LoRA útil (1.000 ex. × 500 tok × 3 épocas) |
+| :--- | ---: | ---: |
+| `Qwen3-1.7B` | **5 h** | 41 h 40 min |
+| `Qwen3-4B` | 12 h | 101 h |
+| `Qwen3-30B-A3B` | 14 h | 115 h |
+| `gpt-oss-120b` | 47 h | 394 h |
+
+**A sessão do lab dura 4 horas.** Nem a LoRA mínima no menor modelo cabe.
+Fine-tuning aqui não é uma pergunta cara, é uma pergunta impossível — e isso
+é o primeiro conteúdo do cenário.
+
+### T-1 — o empate com o RAG não depende do modelo
+
+Quantas perguntas o modelo afinado precisa responder para o treino se pagar,
+contra pagar o prefill de 1 página de RAG a cada pergunta:
+
+| | empate |
+| :--- | ---: |
+| treino mínimo (180k tokens) | **692 perguntas** |
+| treino útil (1,5M tokens) | **5.769 perguntas** |
+
+**O mesmo número nos quatro modelos**, e isso não é coincidência: as duas
+pontas são proporcionais ao mesmo prefill, e ele se cancela. O ponto de empate
+é `2,5 × tokens_de_treino ÷ tokens_de_contexto` — uma propriedade do **tamanho
+do dataset contra o tamanho da página**, não do modelo. É um resultado bonito
+de mostrar em aula, e sai de uma conta de uma linha.
+
+### T-2 — e a parte que importa: eles consertam coisas DIFERENTES
+
+A Fase I separou as falhas, e a separação é limpa:
+
+| falha medida | o que conserta |
+| :--- | :--- |
+| `sin-04` — pediram uma palavra, o `1.7B` devolveu **"adorei"** | **fine-tuning**: é seguir instrução e formato |
+| `sin-05` — os **dois** inventaram o prazo de devolução | **RAG**: é fato, e fato muda |
+| `pag-02` — ironia, 2/6 e 5/6 | nenhum dos dois barato: é compreensão, e vai de tamanho |
+
+**Fine-tuning ensina comportamento; RAG ensina fato.** Trocar um pelo outro é
+erro de categoria, e o `sin-05` mostra o perigo da troca: um modelo afinado com
+a política de hoje responde "7 dias" com **mais** confiança quando a política
+virar 30 — e não há como ele saber que mudou. O RAG corrige editando um
+documento.
+
+### T-3 — o experimento que CABE: few-shot como procuração do fine-tuning
+
+Não dá para afinar aqui, mas dá para testar a **hipótese** por trás: *a falha
+do `sin-04` é de seguir instrução?* Basta pôr **3 exemplos no prompt** —
+`few-shot` é fine-tuning do pobre, e custa prefill, que medimos.
+
+- custo: ~150 tokens de exemplos = **6 s** de prefill no `1.7B`, 17 s no `30B`;
+- bateria: as 10 perguntas com e sem os exemplos, nos dois motores, ~25 min.
+
+**Previsão registrada.** Com 3 exemplos o `1.7B` acerta `sin-04` e `sin-02`, e
+**não** acerta `pag-02` — porque exemplo ensina formato, não ensina ler ironia.
+Se o few-shot fechar `sin-04`, está demonstrado que um fine-tune resolveria
+aquela falha **a custo zero de inferência**, e o cenário de aula ganha um
+número em vez de uma opinião. Se nem com exemplo ele acertar, fine-tuning
+também não resolveria, e a conclusão é tamanho.
+
+E uma alternativa que também cabe, se houver tempo: baixar um modelo **já
+afinado** da mesma família e medir as mesmas 10 perguntas. Isso transforma
+"fine-tuning" de hipótese em experimento, sem treinar nada.
+
 ## A agenda de amanhã, e por que ela tem dois arranjos
 
 Os dois não convivem: o `gpt-oss` ocupa os seis nós.
@@ -598,6 +690,7 @@ Os dois não convivem: o `gpt-oss` ocupa os seis nós.
 | Fase I-b: 10 perguntas no `Qwen3-4B`, rota síncrona | ~15 min + 2,33 GiB |
 | Fase R-1: contexto de 1, 2, 4 e 8 páginas no `30B-A3B` | 20 min |
 | Fase R-1: o mesmo no `Qwen3-1.7B` | 9 min |
+| Fase T-3: as 10 perguntas com 3 exemplos (few-shot), nos dois | ~25 min |
 
 **Arranjo B — só o `gpt-oss`**, depois de derrubar tudo
 
