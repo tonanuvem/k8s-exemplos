@@ -11,6 +11,11 @@ registrada antes de medir**, inclusive quando a previsão é de que vai dar
 errado. Sem isso não há como distinguir um acerto de uma racionalização
 escrita depois do resultado.
 
+> **Balanço de 30/11/2026, depois de fechar I, I-b, T-3, O, O-b, Q e R-2:**
+> [`BALANCO-E-PROXIMA-ETAPA.md`](BALANCO-E-PROXIMA-ETAPA.md) — a tabela
+> mestra com os valores **medidos** (dois deles divergem muito dos
+> derivados deste plano), o estado real do n8n e o que falta para a aula.
+
 ## O que já está decidido, e não se reabre
 
 | pergunta | resposta | onde |
