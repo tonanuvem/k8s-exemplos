@@ -11,6 +11,11 @@ registrada antes de medir**, inclusive quando a previsão é de que vai dar
 errado. Sem isso não há como distinguir um acerto de uma racionalização
 escrita depois do resultado.
 
+> **O que falta fazer esta em [`PLANO-2.md`](PLANO-2.md)** (02/12/2026): as
+> fases J a N deste plano nunca rodaram, e o Plano 2 as junta com o que a
+> avaliacao do padrao de observabilidade sugeriu, ordenado por dependencia
+> e separando o que roda sem cluster do que exige uma sessao de lab.
+
 > **Balanço de 30/11/2026, depois de fechar I, I-b, T-3, O, O-b, Q e R-2:**
 > [`BALANCO-E-PROXIMA-ETAPA.md`](BALANCO-E-PROXIMA-ETAPA.md) — a tabela
 > mestra com os valores **medidos** (dois deles divergem muito dos

@@ -134,6 +134,10 @@ os seis nós. Isso não é exercício, é demonstração.
 
 ## 4. Material para a próxima etapa
 
+> **Virou plano.** O que esta secao levanta foi ordenado por dependencia e
+> custo em [`PLANO-2.md`](PLANO-2.md), junto com as fases J a N que nunca
+> rodaram e com o que saiu da avaliacao do padrao de observabilidade.
+
 Não é recomendação fechada — é o que eu levaria em conta ao desenhar.
 
 ### O desbloqueio que paga por si
