@@ -166,6 +166,19 @@ caiu, e sem esse passo qualquer fluxo novo nasce amarrado a dois motores.
 - **O `120b` entra como quê?** Medição guardada, vídeo, ou os 46 min ao vivo
   como a demonstração que justifica tudo o mais.
 
+### Contra o padrão da indústria
+
+Avaliado em 02/12 a pedido, a partir da página de LLM observability da
+Elastic: [`OBSERVABILIDADE-PADRAO.md`](OBSERVABILIDADE-PADRAO.md). Em
+resumo — as integrações da Elastic são todas para **API hospedada de
+terceiro** e não enxergam nosso `llama.cpp`; o que vale é o padrão que ela
+implementa, as *GenAI semantic conventions* do OpenTelemetry. **Os
+indicadores centrais deste projeto já coincidem com os de lá**, inclusive
+o `top_k` e o `documents[{id, score}]` que a Fase R-2 inventou sozinha. Os
+dois pontos em que divergimos são justamente os dois que produziram erro
+de leitura esta semana: tratar raciocínio como anomalia a zerar, e
+publicar média onde o padrão manda distribuição.
+
 ### O que ainda não foi medido
 
 - a corrida de controle com **`EMBARALHAR=1`** (o experimento que isola o
