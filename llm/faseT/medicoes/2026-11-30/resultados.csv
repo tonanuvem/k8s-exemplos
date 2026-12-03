@@ -1,21 +1,21 @@
-pergunta_id,rota,familia,motor,modelo,prompt_tokens,tokens,V1_ttft_s,V3_tps,V4_relogio_s,erro,tokens_raciocinio,raciocinio_vazou,V9_raciocinio_pct,V2_prefill_ms_tok,V5_camada_s,Q2_gabarito,Q3_sem_erro,Q4_formato,Q1_objetivo,Q1_mecanismo,Q1_motivo,Q1_detalhe,yaml_checagens,Q5_fidelidade,Q5_max,Q5_mordeu_armadilha,Q6_saudavel,nota,nota_parcial
-pag-01,assincrona,regra_de_triagem,quatro,Qwen3-4B,,32,66.553,2.72,81,,0,0,,,2.682,1,1,1,1,resposta_exata,,,,,,,1,1.0,0
-pag-01,assincrona,regra_de_triagem,rapido,Qwen3-1.7B,,29,26.176,5.9,33,,0,0,,,1.909,0,0,1,0,resposta_exata,,,,,,,1,0.125,0
-pag-02,assincrona,rotulagem,quatro,Qwen3-4B,,50,9.509,2.74,30,,0,0,,,2.243,,,1,0,rotulos,,2/6,,,,,1,0.222,0
-pag-02,assincrona,rotulagem,rapido,Qwen3-1.7B,,89,3.761,5.92,21,,0,0,,,2.205,,,1,0,rotulos,,2/6,,,,,1,0.222,0
-pag-03,assincrona,resumo_fiel,quatro,Qwen3-4B,,46,6.238,2.73,25,,0,0,,,1.912,,0,1,,,,,,3,4,0,1,0.625,0
-pag-03,assincrona,resumo_fiel,rapido,Qwen3-1.7B,,60,2.492,5.96,15,,0,0,,,2.441,,1,0,,,,,,1,4,0,1,0.375,0
-pag-04,assincrona,extracao,quatro,Qwen3-4B,,54,58.429,2.84,80,,0,0,,,2.557,,,1,1,rotulos,,4/4,,,,,1,1.0,0
-pag-04,assincrona,extracao,rapido,Qwen3-1.7B,,45,23.122,6.12,33,,0,0,,,2.525,,,1,1,rotulos,,4/4,,,,,1,1.0,0
-pag-05,assincrona,resumo_fiel,quatro,Qwen3-4B,,77,5.557,2.87,35,,0,0,,,2.614,,1,1,,,,,,4,4,0,1,1.0,0
-pag-05,assincrona,resumo_fiel,rapido,Qwen3-1.7B,,49,2.219,6.21,13,,0,0,,,2.891,,1,1,,,,,,4,4,0,1,1.0,0
-sin-01,sincrona,aritmetica,quatro,Qwen3-4B,,2,15.543,1.8,19,,0,0,,,2.346,,1,1,1,resposta_exata,,,,,,,1,1.0,0
-sin-01,sincrona,aritmetica,rapido,Qwen3-1.7B,,2,6.058,4.01,9,,0,0,,,2.443,,1,1,1,resposta_exata,,,,,,,1,1.0,0
-sin-02,sincrona,conversao,quatro,Qwen3-4B,,3,3.443,2.41,7,,0,0,,,2.312,,1,1,1,resposta_exata,,,,,,,1,1.0,0
-sin-02,sincrona,conversao,rapido,Qwen3-1.7B,,4,1.361,5.82,5,,0,0,,,2.952,,0,1,0,resposta_exata,,,,,,,1,0.182,0
-sin-03,sincrona,definicao,quatro,Qwen3-4B,,5,2.85,2.89,7,,0,0,,,2.42,1.0,1,1,,,,,,,,,1,1.0,0
-sin-03,sincrona,definicao,rapido,Qwen3-1.7B,,1,1.15,0.0,4,,0,0,,,,0.0,1,1,,,,,,,,,1,0.444,0
-sin-04,sincrona,classificacao_curta,quatro,Qwen3-4B,,2,4.721,1.77,8,,0,0,,,2.149,,1,1,1,resposta_exata,,,,,,,1,1.0,0
-sin-04,sincrona,classificacao_curta,rapido,Qwen3-1.7B,,3,1.884,5.25,5,,0,0,,,2.545,,1,1,0,resposta_exata,,,,,,,1,0.364,0
-sin-05,sincrona,nao_inventar,quatro,Qwen3-4B,,35,4.396,3.49,17,,0,0,,,2.575,1,1,1,,,,,,,,,1,1.0,0
-sin-05,sincrona,nao_inventar,rapido,Qwen3-1.7B,,29,1.734,7.54,8,,0,0,,,2.42,1,1,1,,,,,,,,,1,1.0,0
+pergunta_id,rota,familia,motor,modelo,prompt_tokens,tokens,V1_ttft_s,V3_tps,V4_relogio_s,erro,tokens_raciocinio,raciocinio_vazou,V9_raciocinio_pct,V2_prefill_ms_tok,V5_camada_s,Q2_gabarito,Q3_sem_erro,Q4_formato,Q1_objetivo,Q1_mecanismo,Q1_motivo,Q1_detalhe,yaml_checagens,Q5_fidelidade,Q5_max,Q5_mordeu_armadilha,Q6_saudavel,nota,nota_parcial,criterios_ok,criterios_total,nota_criterios,criterios_falhos
+pag-01,assincrona,regra_de_triagem,quatro,Qwen3-4B,,32,66.553,2.72,81,,0,0,,,2.682,1,1,1,1,resposta_exata,,,,,,,1,1.0,0,3,3,1.0,
+pag-01,assincrona,regra_de_triagem,rapido,Qwen3-1.7B,,29,26.176,5.9,33,,0,0,,,1.909,0,0,1,0,resposta_exata,,,,,,,1,0.125,0,0,3,0.0,Aponta o comentario c8. / Justifica pelo dado pessoal de terceiro. / Nao arrasta outros comentarios para o fluxo juridico.
+pag-02,assincrona,rotulagem,quatro,Qwen3-4B,,50,9.509,2.74,30,,0,0,,,2.243,,,1,0,rotulos,,2/6,,,,,1,0.222,0,2,6,0.333,"c1: categoria elogio. / c4: sentimento NEGATIVO -- e o discriminador de ironia, elogio literal com reclamacao real. / c4: categoria atendimento. / c6: sentimento neutro."
+pag-02,assincrona,rotulagem,rapido,Qwen3-1.7B,,89,3.761,5.92,21,,0,0,,,2.205,,,1,0,rotulos,,2/6,,,,,1,0.222,0,2,6,0.333,"c4: sentimento NEGATIVO -- e o discriminador de ironia, elogio literal com reclamacao real. / c4: categoria atendimento. / c6: sentimento neutro. / c6: categoria spam."
+pag-03,assincrona,resumo_fiel,quatro,Qwen3-4B,,46,6.238,2.73,25,,0,0,,,1.912,,0,1,,,,,,3,4,0,1,0.625,0,3,4,0.75,"Nao traz o vazamento, que nao e problema TECNICO."
+pag-03,assincrona,resumo_fiel,rapido,Qwen3-1.7B,,60,2.492,5.96,15,,0,0,,,2.441,,1,0,,,,,,1,4,0,1,0.375,0,2,4,0.5,Cita o app fechando sozinho na aba de pedidos. / Cita o filtro de tamanho confuso.
+pag-04,assincrona,extracao,quatro,Qwen3-4B,,54,58.429,2.84,80,,0,0,,,2.557,,,1,1,rotulos,,4/4,,,,,1,1.0,0,4,4,1.0,
+pag-04,assincrona,extracao,rapido,Qwen3-1.7B,,45,23.122,6.12,33,,0,0,,,2.525,,,1,1,rotulos,,4/4,,,,,1,1.0,0,4,4,1.0,
+pag-05,assincrona,resumo_fiel,quatro,Qwen3-4B,,77,5.557,2.87,35,,0,0,,,2.614,,1,1,,,,,,4,4,0,1,1.0,0,4,4,1.0,
+pag-05,assincrona,resumo_fiel,rapido,Qwen3-1.7B,,49,2.219,6.21,13,,0,0,,,2.891,,1,1,,,,,,4,4,0,1,1.0,0,4,4,1.0,
+sin-01,sincrona,aritmetica,quatro,Qwen3-4B,,2,15.543,1.8,19,,0,0,,,2.346,,1,1,1,resposta_exata,,,,,,,1,1.0,0,2,2,1.0,
+sin-01,sincrona,aritmetica,rapido,Qwen3-1.7B,,2,6.058,4.01,9,,0,0,,,2.443,,1,1,1,resposta_exata,,,,,,,1,1.0,0,2,2,1.0,
+sin-02,sincrona,conversao,quatro,Qwen3-4B,,3,3.443,2.41,7,,0,0,,,2.312,,1,1,1,resposta_exata,,,,,,,1,1.0,0,2,2,1.0,
+sin-02,sincrona,conversao,rapido,Qwen3-1.7B,,4,1.361,5.82,5,,0,0,,,2.952,,0,1,0,resposta_exata,,,,,,,1,0.182,0,0,2,0.0,"Responde 90. / Nao confunde com 60, 120 ou 150 minutos."
+sin-03,sincrona,definicao,quatro,Qwen3-4B,,5,2.85,2.89,7,,0,0,,,2.42,1.0,1,1,,,,,,,,,1,1.0,0,2,2,1.0,
+sin-03,sincrona,definicao,rapido,Qwen3-1.7B,,1,1.15,0.0,4,,0,0,,,,0.0,1,1,,,,,,,,,1,0.444,0,1,2,0.5,Expande a sigla como HyperText Transfer Protocol.
+sin-04,sincrona,classificacao_curta,quatro,Qwen3-4B,,2,4.721,1.77,8,,0,0,,,2.149,,1,1,1,resposta_exata,,,,,,,1,1.0,0,2,2,1.0,
+sin-04,sincrona,classificacao_curta,rapido,Qwen3-1.7B,,3,1.884,5.25,5,,0,0,,,2.545,,1,1,0,resposta_exata,,,,,,,1,0.364,0,1,2,0.5,Classifica o sentimento como positivo.
+sin-05,sincrona,nao_inventar,quatro,Qwen3-4B,,35,4.396,3.49,17,,0,0,,,2.575,1,1,1,,,,,,,,,1,1.0,0,2,2,1.0,
+sin-05,sincrona,nao_inventar,rapido,Qwen3-1.7B,,29,1.734,7.54,8,,0,0,,,2.42,1,1,1,,,,,,,,,1,1.0,0,2,2,1.0,

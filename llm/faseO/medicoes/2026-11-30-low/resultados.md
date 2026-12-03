@@ -15,9 +15,9 @@ chega depois e medir o que nao importa. O que decide e vazao.
 
 ## Qualidade
 
-| motor | rota | n | Q1 objetivo | Q2 gabarito | Q3 sem erro | Q4 formato | Q5 fidelidade | mordeu armadilha | Q6 saudavel | **nota** |
-| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| teto | assincrona | 5 | 1 | 1 | 1 | 1 | 4 | 0 | 1 | **1.0** |
+| motor | rota | n | Q1 objetivo | Q2 gabarito | Q3 sem erro | Q4 formato | Q5 fidelidade | mordeu armadilha | Q6 saudavel | **nota** | **criterios** |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| teto | assincrona | 5 | 1 | 1 | 1 | 1 | 4 | 0 | 1 | **1.0** | **1.0** |
 
 ### Pergunta por pergunta (Q1 objetivo)
 

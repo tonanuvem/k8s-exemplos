@@ -452,7 +452,65 @@ def avaliar(res, perg, kubectl):
     # da familia codigo isso significa perder o Q1, que vale 0,35 -- a nota
     # sobe artificialmente e nao da para comparar com uma nota completa.
     linha["nota_parcial"] = 1 if (linha["Q1_mecanismo"] and linha["Q1_objetivo"] == "") else 0
+
+    cpass, ctot, cfalhas = avaliar_criterios(resposta, alvo, perg)
+    linha["criterios_ok"] = cpass
+    linha["criterios_total"] = ctot
+    linha["nota_criterios"] = round(cpass / ctot, 3) if ctot else ""
+    linha["criterios_falhos"] = " / ".join(cfalhas)
     return linha
+
+
+def avaliar_criterios(resposta, alvo, perg):
+    """(passou, total, falhas) sobre os criterios da pergunta.
+
+    POR QUE ISTO EXISTE, ao lado da nota e nao no lugar dela.
+    Com 5 perguntas por rota, UMA resposta valia ~20 pontos na nota: 0,82
+    contra 0,84 era empate e o aluno lia como ranking. Com 36 criterios
+    distribuidos nas 10 perguntas, um criterio vale ~5,5 pontos.
+
+    A nota antiga NAO muda. Mudar o gabarito muda a ESCALA das notas
+    historicas, o que e diferente de consertar um comparador: um conserto
+    corrige um veredicto errado, granularidade nova redefine a regua. Entao
+    nota_criterios entra ao lado, e publicar as duas em paralelo mede se
+    granularidade muda alguma conclusao ou so muda os numeros.
+
+    Cada criterio reaproveita um mecanismo que ja existe -- contem() com
+    borda, q1_rotulos() para rotulo, _marcou() para fato -- e nenhum deles
+    chama LLM nenhum: continuam deterministicos e conferiveis a mao.
+    """
+    criterios = perg.get("criterios") or []
+    if not criterios:
+        return "", "", []
+    passou, falhas = 0, []
+    linhas_resp = [l for l in resposta.splitlines() if l.strip()]
+    for c in criterios:
+        if "exata" in c or "contem_algum" in c:
+            ok = any(contem(alvo, t) for t in (c.get("exata") or c.get("contem_algum")))
+        elif "nao_contem" in c:
+            ok = not any(contem(alvo, t) for t in c["nao_contem"])
+        elif "fato" in c:
+            ok = _marcou(alvo, c["fato"])
+        elif "max_linhas" in c:
+            ok = len(linhas_resp) <= c["max_linhas"]
+        elif "max_palavras" in c:
+            ok = len(resposta.split()) <= c["max_palavras"]
+        elif "rotulo" in c:
+            r = c["rotulo"]
+            esperado = ({r["id"]: {r["campo"]: r["valor"]}} if "id" in r
+                        else {r["campo"]: r["valor"]})
+            acertos, total = q1_rotulos(resposta, esperado)
+            ok = acertos == total and total > 0
+        else:
+            # Criterio sem mecanismo nao e avaliado por conta: e defeito do
+            # gabarito, e tem de aparecer como tal.
+            falhas.append("SEM MECANISMO: " + c.get("diz", "?"))
+            continue
+        if ok:
+            passou += 1
+        else:
+            falhas.append(c.get("diz", "?"))
+    return passou, len(criterios), falhas
 
 
 def _marcou(alvo, marcas):
@@ -658,18 +716,19 @@ def main():
                 (str(rac) + "%") if rac != "" else ""))
 
     md += ["", "## Qualidade", "",
-           "| motor | rota | n | Q1 objetivo | Q2 gabarito | Q3 sem erro | Q4 formato | Q5 fidelidade | mordeu armadilha | Q6 saudavel | **nota** |",
-           "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+           "| motor | rota | n | Q1 objetivo | Q2 gabarito | Q3 sem erro | Q4 formato | Q5 fidelidade | mordeu armadilha | Q6 saudavel | **nota** | **criterios** |",
+           "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for m in motores:
         for r in rotas:
             g = [l for l in linhas if l["motor"] == m and l["rota"] == r]
             if not g:
                 continue
-            md.append("| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | **{}** |".format(
+            md.append("| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | **{}** | **{}** |".format(
                 m, r, len(g), media([l["Q1_objetivo"] for l in g]), media([l["Q2_gabarito"] for l in g]),
                 media([l["Q3_sem_erro"] for l in g]), media([l["Q4_formato"] for l in g]),
                 media([l["Q5_fidelidade"] for l in g]), media([l["Q5_mordeu_armadilha"] for l in g]),
-                media([l["Q6_saudavel"] for l in g]), media([l["nota"] for l in g])))
+                media([l["Q6_saudavel"] for l in g]), media([l["nota"] for l in g]),
+                media([l["nota_criterios"] for l in g])))
 
     md += ["", "### Pergunta por pergunta (Q1 objetivo)", "",
            "| pergunta | mecanismo | " + " | ".join(motores) + " |",

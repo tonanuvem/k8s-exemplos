@@ -22,10 +22,10 @@ chega depois e medir o que nao importa. O que decide e vazao.
 
 ## Qualidade
 
-| motor | rota | n | Q1 objetivo | Q2 gabarito | Q3 sem erro | Q4 formato | Q5 fidelidade | mordeu armadilha | Q6 saudavel | **nota** |
-| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| teto | sincrona | 1 |  | 0 | 1 | 1 |  |  | 1 | **0.44** |
-| teto | assincrona | 5 | 1 | 1 | 1 | 1 | 3.5 | 0 | 1 | **0.97** |
+| motor | rota | n | Q1 objetivo | Q2 gabarito | Q3 sem erro | Q4 formato | Q5 fidelidade | mordeu armadilha | Q6 saudavel | **nota** | **criterios** |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| teto | sincrona | 1 |  | 0 | 1 | 1 |  |  | 1 | **0.44** | **0.5** |
+| teto | assincrona | 5 | 1 | 1 | 1 | 1 | 3.5 | 0 | 1 | **0.97** | **0.95** |
 
 ### Pergunta por pergunta (Q1 objetivo)
 

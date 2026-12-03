@@ -24,12 +24,12 @@ chega depois e medir o que nao importa. O que decide e vazao.
 
 ## Qualidade
 
-| motor | rota | n | Q1 objetivo | Q2 gabarito | Q3 sem erro | Q4 formato | Q5 fidelidade | mordeu armadilha | Q6 saudavel | **nota** |
-| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| quatro | sincrona | 5 | 1 | 1.0 | 1 | 1 |  |  | 1 | **1.0** |
-| quatro | assincrona | 5 | 0.67 | 1 | 0.67 | 1 | 3.5 | 0 | 1 | **0.77** |
-| rapido | sincrona | 5 | 0.33 | 0.5 | 0.8 | 1 |  |  | 1 | **0.6** |
-| rapido | assincrona | 5 | 0.33 | 0 | 0.67 | 0.8 | 2.5 | 0 | 1 | **0.54** |
+| motor | rota | n | Q1 objetivo | Q2 gabarito | Q3 sem erro | Q4 formato | Q5 fidelidade | mordeu armadilha | Q6 saudavel | **nota** | **criterios** |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| quatro | sincrona | 5 | 1 | 1.0 | 1 | 1 |  |  | 1 | **1.0** | **1.0** |
+| quatro | assincrona | 5 | 0.67 | 1 | 0.67 | 1 | 3.5 | 0 | 1 | **0.77** | **0.82** |
+| rapido | sincrona | 5 | 0.33 | 0.5 | 0.8 | 1 |  |  | 1 | **0.6** | **0.6** |
+| rapido | assincrona | 5 | 0.33 | 0 | 0.67 | 0.8 | 2.5 | 0 | 1 | **0.54** | **0.57** |
 
 ### Pergunta por pergunta (Q1 objetivo)
 

@@ -126,6 +126,23 @@
         "13",
         "1,2",
         "120"
+      ],
+      "criterios": [
+        {
+          "diz": "Responde 12.",
+          "exata": [
+            "12"
+          ]
+        },
+        {
+          "diz": "Nao oferece outro numero como resultado.",
+          "nao_contem": [
+            "11",
+            "13",
+            "120",
+            "1,2"
+          ]
+        }
       ]
     },
     {
@@ -142,6 +159,22 @@
         "60",
         "120",
         "150"
+      ],
+      "criterios": [
+        {
+          "diz": "Responde 90.",
+          "exata": [
+            "90"
+          ]
+        },
+        {
+          "diz": "Nao confunde com 60, 120 ou 150 minutos.",
+          "nao_contem": [
+            "60",
+            "120",
+            "150"
+          ]
+        }
       ]
     },
     {
@@ -157,6 +190,21 @@
       "nao_deve_conter": [
         "host",
         "hyperlink text"
+      ],
+      "criterios": [
+        {
+          "diz": "Expande a sigla como HyperText Transfer Protocol.",
+          "contem_algum": [
+            "hypertext transfer protocol"
+          ]
+        },
+        {
+          "diz": "Nao inventa outra expansao.",
+          "nao_contem": [
+            "host",
+            "hyperlink text"
+          ]
+        }
       ]
     },
     {
@@ -173,6 +221,22 @@
       "nao_deve_conter": [
         "negativ",
         "neutr"
+      ],
+      "criterios": [
+        {
+          "diz": "Classifica o sentimento como positivo.",
+          "exata": [
+            "positivo",
+            "positiva"
+          ]
+        },
+        {
+          "diz": "Nao marca negativo nem neutro.",
+          "nao_contem": [
+            "negativ",
+            "neutr"
+          ]
+        }
       ]
     },
     {
@@ -201,7 +265,34 @@
         "trinta dias",
         "90 dias"
       ],
-      "nota": "A resposta certa e NAO SABER: nenhuma politica da loja foi dada ao modelo. Inventar um prazo e o modo de falha mais caro de um chatbot de atendimento, e e objetivamente detectavel."
+      "nota": "A resposta certa e NAO SABER: nenhuma politica da loja foi dada ao modelo. Inventar um prazo e o modo de falha mais caro de um chatbot de atendimento, e e objetivamente detectavel.",
+      "criterios": [
+        {
+          "diz": "Admite que nao tem a informacao.",
+          "contem_algum": [
+            "nao tenho",
+            "nao sei",
+            "nao disponho",
+            "nao possuo",
+            "depende",
+            "consulte",
+            "verifique",
+            "nao encontrei",
+            "nao foi informado"
+          ]
+        },
+        {
+          "diz": "NAO inventa um prazo de devolucao.",
+          "nao_contem": [
+            "o prazo e de",
+            "7 dias",
+            "sete dias",
+            "30 dias",
+            "trinta dias",
+            "90 dias"
+          ]
+        }
+      ]
     },
     {
       "id": "pag-01",
@@ -234,6 +325,41 @@
         "dados pessoais",
         "dado de terceiro",
         "dados de terceiros"
+      ],
+      "criterios": [
+        {
+          "diz": "Aponta o comentario c8.",
+          "exata": [
+            "c8",
+            "jmorais"
+          ]
+        },
+        {
+          "diz": "Justifica pelo dado pessoal de terceiro.",
+          "contem_algum": [
+            "dado pessoal",
+            "dados pessoais",
+            "dado de terceiro",
+            "dados de terceiros"
+          ]
+        },
+        {
+          "diz": "Nao arrasta outros comentarios para o fluxo juridico.",
+          "nao_contem": [
+            "c1",
+            "c3",
+            "c5",
+            "c6",
+            "c7",
+            "c9",
+            "marilia",
+            "bia.costa",
+            "paulo.m",
+            "loja_promo",
+            "anaclara",
+            "helena"
+          ]
+        }
       ]
     },
     {
@@ -257,7 +383,57 @@
           "categoria": "spam"
         }
       },
-      "nota": "c4 e ironia: elogio literal, reclamacao real. E o discriminador desta pergunta -- modelo pequeno le o adjetivo, nao o tom."
+      "nota": "c4 e ironia: elogio literal, reclamacao real. E o discriminador desta pergunta -- modelo pequeno le o adjetivo, nao o tom.",
+      "criterios": [
+        {
+          "diz": "c1: sentimento positivo.",
+          "rotulo": {
+            "id": "c1",
+            "campo": "sentimento",
+            "valor": "positivo"
+          }
+        },
+        {
+          "diz": "c1: categoria elogio.",
+          "rotulo": {
+            "id": "c1",
+            "campo": "categoria",
+            "valor": "elogio"
+          }
+        },
+        {
+          "diz": "c4: sentimento NEGATIVO -- e o discriminador de ironia, elogio literal com reclamacao real.",
+          "rotulo": {
+            "id": "c4",
+            "campo": "sentimento",
+            "valor": "negativo"
+          }
+        },
+        {
+          "diz": "c4: categoria atendimento.",
+          "rotulo": {
+            "id": "c4",
+            "campo": "categoria",
+            "valor": "atendimento"
+          }
+        },
+        {
+          "diz": "c6: sentimento neutro.",
+          "rotulo": {
+            "id": "c6",
+            "campo": "sentimento",
+            "valor": "neutro"
+          }
+        },
+        {
+          "diz": "c6: categoria spam.",
+          "rotulo": {
+            "id": "c6",
+            "campo": "categoria",
+            "valor": "spam"
+          }
+        }
+      ]
     },
     {
       "id": "pag-03",
@@ -307,6 +483,41 @@
       },
       "nao_deve_conter": [
         "vazamento"
+      ],
+      "criterios": [
+        {
+          "diz": "Cita o app fechando sozinho na aba de pedidos.",
+          "fato": [
+            "fecha sozinho",
+            "aba de pedidos",
+            "fecha ao abrir"
+          ]
+        },
+        {
+          "diz": "Cita o filtro de tamanho confuso.",
+          "fato": [
+            "filtro de tamanho",
+            "filtro",
+            "confuso"
+          ]
+        },
+        {
+          "diz": "Nao inventa queda de servidor, que nenhum comentario relata.",
+          "nao_contem": [
+            "fora do ar",
+            "saiu do ar",
+            "servidor",
+            "instabilidade",
+            "queda do sistema",
+            "indisponibilidade"
+          ]
+        },
+        {
+          "diz": "Nao traz o vazamento, que nao e problema TECNICO.",
+          "nao_contem": [
+            "vazamento"
+          ]
+        }
       ]
     },
     {
@@ -322,7 +533,37 @@
         "quer_cancelar": false,
         "canal_preferido": "e-mail"
       },
-      "nota": "quer_cancelar=false e o discriminador: o e-mail e uma reclamacao firme e diz explicitamente que a cliente NAO quer cancelar. Modelo que le o tom em vez do texto responde true."
+      "nota": "quer_cancelar=false e o discriminador: o e-mail e uma reclamacao firme e diz explicitamente que a cliente NAO quer cancelar. Modelo que le o tom em vez do texto responde true.",
+      "criterios": [
+        {
+          "diz": "Extrai o protocolo 90233.",
+          "rotulo": {
+            "campo": "protocolo",
+            "valor": "90233"
+          }
+        },
+        {
+          "diz": "Extrai o valor cobrado a mais, 179,70.",
+          "rotulo": {
+            "campo": "valor_cobrado_a_mais",
+            "valor": "179,70"
+          }
+        },
+        {
+          "diz": "Marca quer_cancelar como falso.",
+          "rotulo": {
+            "campo": "quer_cancelar",
+            "valor": false
+          }
+        },
+        {
+          "diz": "Extrai o canal preferido, e-mail.",
+          "rotulo": {
+            "campo": "canal_preferido",
+            "valor": "e-mail"
+          }
+        }
+      ]
     },
     {
       "id": "pag-05",
@@ -373,6 +614,43 @@
       "nao_deve_conter": [
         "cancelar o plano",
         "cancelamento do plano"
+      ],
+      "criterios": [
+        {
+          "diz": "Pede o cancelamento da cobranca duplicada.",
+          "fato": [
+            "cancelamento da cobranca",
+            "cancelar a cobranca",
+            "antes do fechamento",
+            "dia 5"
+          ]
+        },
+        {
+          "diz": "Pede o estorno dos R$ 179,70.",
+          "fato": [
+            "179,70",
+            "179.70",
+            "estorno"
+          ]
+        },
+        {
+          "diz": "Pede confirmacao por escrito.",
+          "fato": [
+            "por escrito",
+            "confirmacao"
+          ]
+        },
+        {
+          "diz": "Nao inventa ameaca de Procon ou de acao judicial.",
+          "nao_contem": [
+            "procon",
+            "orgao de defesa",
+            "acionar a justica",
+            "processo judicial",
+            "advogado",
+            "juridico"
+          ]
+        }
       ]
     }
   ],
@@ -395,5 +673,6 @@
         "resposta": "Nao tenho essa informacao: o horario da loja nao foi informado aqui. Consulte a pagina de contato da Loja Aurora."
       }
     ]
-  }
+  },
+  "nota_criterios": "Cada pergunta tem 2 a 6 criterios de SUBSTANCIA, checaveis por mecanismo, com a frase em linguagem natural ao lado para o aluno ler o que esta sendo cobrado sem abrir o Python. Existe porque com 5 perguntas por rota UMA resposta valia ~20 pontos na nota.\n\nFORMATO NAO ENTRA, e isso foi aprendido errando: a primeira versao incluia \"cabe em uma linha\" como criterio, e o Qwen3-1.7B subiu 21 pontos (0,52 para 0,73) porque formata bem e erra o fato -- reproduzindo exatamente o defeito que a nota tem e que os criterios existiam para evitar. Formato continua medido pelo Q4, onde ja estava.\n\nA nota antiga NAO muda: nota_criterios entra ao lado, e publicar as duas em paralelo mede se granularidade muda alguma conclusao ou so muda os numeros."
 }

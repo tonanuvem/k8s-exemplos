@@ -13,9 +13,9 @@ SLA proposto: TTFT <= 5 s e p95 do relogio <= 30 s.
 
 ## Qualidade
 
-| motor | rota | n | Q1 objetivo | Q2 gabarito | Q3 sem erro | Q4 formato | Q5 fidelidade | mordeu armadilha | Q6 saudavel | **nota** |
-| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| rag_rapido | sincrona | 3 | 1 | 1 | 1 |  |  |  | 1 | **1.0** |
+| motor | rota | n | Q1 objetivo | Q2 gabarito | Q3 sem erro | Q4 formato | Q5 fidelidade | mordeu armadilha | Q6 saudavel | **nota** | **criterios** |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| rag_rapido | sincrona | 3 | 1 | 1 | 1 |  |  |  | 1 | **1.0** | **** |
 
 ### Pergunta por pergunta (Q1 objetivo)
 
