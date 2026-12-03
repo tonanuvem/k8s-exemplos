@@ -1,0 +1,41 @@
+{
+  "fase": "I",
+  "pergunta_id": "sin-03",
+  "rota": "sincrona",
+  "anexo": null,
+  "motor": "rapido",
+  "modelo": "Qwen3-1.7B",
+  "topologia": "replicas, 1 no cada",
+  "resposta": "HTTPS é um protocolo de segurança que usa criptografia para garantir a segurança da comunicação entre o cliente e o servidor.",
+  "raciocinio": "",
+  "rota_classificador": "simples",
+  "recursos": {
+    "amostras": 20,
+    "pico": {
+      "motor-4b-7c7d5cfd85-zpf78": {
+        "cpu_m": 1694,
+        "mem_mi": 4317
+      },
+      "motor-rapido-7bc78cfd6b-zn6l2": {
+        "cpu_m": 472,
+        "mem_mi": 2519
+      },
+      "langgraph-rapido-749d6cd8d9-mndrw": {
+        "cpu_m": 4,
+        "mem_mi": 102
+      }
+    }
+  },
+  "prompt_tokens": 35,
+  "completion_tokens": 28,
+  "cached_tokens": 0,
+  "ttfa_s": 1.374,
+  "ttft_s": 1.374,
+  "tps": 7.83,
+  "tokens": 27,
+  "tokens_raciocinio": 0,
+  "relogio_s": 8,
+  "iniciado_em": "2026-12-03T10:39:12+00:00",
+  "erro": null,
+  "erro_detalhe": null
+}

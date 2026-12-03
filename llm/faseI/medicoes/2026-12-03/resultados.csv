@@ -1,0 +1,31 @@
+pergunta_id,rota,familia,motor,modelo,prompt_tokens,tokens,V1_ttft_s,V3_tps,V4_relogio_s,erro,tokens_raciocinio,raciocinio_vazou,V9_raciocinio_pct,V2_prefill_ms_tok,V5_camada_s,Q2_gabarito,Q3_sem_erro,Q4_formato,Q1_objetivo,Q1_mecanismo,Q1_motivo,Q1_detalhe,yaml_checagens,Q5_fidelidade,Q5_max,Q5_mordeu_armadilha,Q6_saudavel,nota,nota_parcial,criterios_ok,criterios_total,nota_criterios,criterios_falhos
+pag-01,assincrona,regra_de_triagem,quatorze,Qwen3-14B,790,49,218.044,0.98,269,,0,0,0.0,276.0,0.956,1,1,1,1,resposta_exata,,,,,,,1,1.0,0,3,3,1.0,
+pag-01,assincrona,regra_de_triagem,quatro,Qwen3-4B,790,43,64.899,2.81,83,,0,0,0.0,82.2,2.799,1,1,1,1,resposta_exata,,,,,,,1,1.0,0,3,3,1.0,
+pag-01,assincrona,regra_de_triagem,rapido,Qwen3-1.7B,790,51,24.909,6.22,36,,0,0,0.0,31.5,2.892,1,0,1,0,resposta_exata,,,,,,,1,0.438,0,1,3,0.333,Aponta o comentario c8. / Nao arrasta outros comentarios para o fluxo juridico.
+pag-02,assincrona,rotulagem,quatorze,Qwen3-14B,828,68,29.85,0.98,101,,0,0,0.0,36.1,1.762,,,1,0,rotulos,,4/6,,,,,1,0.222,0,4,6,0.667,"c1: categoria elogio. / c4: sentimento NEGATIVO -- e o discriminador de ironia, elogio literal com reclamacao real."
+pag-02,assincrona,rotulagem,quatro,Qwen3-4B,828,71,9.317,2.82,37,,0,0,0.0,11.3,2.506,,,1,0,rotulos,,3/6,,,,,1,0.222,0,3,6,0.5,"c1: categoria elogio. / c4: sentimento NEGATIVO -- e o discriminador de ironia, elogio literal com reclamacao real. / c4: categoria atendimento."
+pag-02,assincrona,rotulagem,rapido,Qwen3-1.7B,828,93,3.577,6.19,21,,0,0,0.0,4.3,2.399,,,1,0,rotulos,,2/6,,,,,1,0.222,0,2,6,0.333,"c1: categoria elogio. / c4: sentimento NEGATIVO -- e o discriminador de ironia, elogio literal com reclamacao real. / c6: sentimento neutro. / c6: categoria spam."
+pag-03,assincrona,resumo_fiel,quatorze,Qwen3-14B,775,37,15.958,1.0,55,,0,0,0.0,20.6,2.042,,1,1,,,,,,3,4,0,1,0.875,0,4,4,1.0,
+pag-03,assincrona,resumo_fiel,quatro,Qwen3-4B,775,54,5.721,2.85,27,,0,0,0.0,7.4,2.332,,1,1,,,,,,3,4,0,1,0.875,0,4,4,1.0,
+pag-03,assincrona,resumo_fiel,rapido,Qwen3-1.7B,775,47,2.271,6.24,12,,0,0,0.0,2.9,2.197,,1,1,,,,,,3,4,0,1,0.875,0,4,4,1.0,
+pag-04,assincrona,extracao,quatorze,Qwen3-14B,703,52,192.617,1.02,245,,0,0,0.0,274.0,1.403,,,1,1,rotulos,,4/4,,,,,1,1.0,0,4,4,1.0,
+pag-04,assincrona,extracao,quatro,Qwen3-4B,703,52,56.815,2.9,77,,0,0,0.0,80.8,2.254,,,1,1,rotulos,,4/4,,,,,1,1.0,0,4,4,1.0,
+pag-04,assincrona,extracao,rapido,Qwen3-1.7B,703,54,22.012,6.5,33,,0,0,0.0,31.3,2.68,,,1,1,rotulos,,4/4,,,,,1,1.0,0,4,4,1.0,
+pag-05,assincrona,resumo_fiel,quatorze,Qwen3-14B,680,70,14.677,1.02,85,,0,0,0.0,21.6,1.696,,1,1,,,,,,4,4,0,1,1.0,0,4,4,1.0,
+pag-05,assincrona,resumo_fiel,quatro,Qwen3-4B,680,58,5.159,2.95,27,,0,0,0.0,7.6,2.18,,1,1,,,,,,4,4,0,1,1.0,0,4,4,1.0,
+pag-05,assincrona,resumo_fiel,rapido,Qwen3-1.7B,680,66,2.045,6.53,15,,0,0,0.0,3.0,2.848,,1,1,,,,,,4,4,0,1,1.0,0,4,4,1.0,
+sin-01,sincrona,aritmetica,quatorze,Qwen3-14B,39,3,13.231,0.74,19,,0,0,0.0,339.3,1.715,,1,1,1,resposta_exata,,,,,,,1,1.0,0,2,2,1.0,
+sin-01,sincrona,aritmetica,quatro,Qwen3-4B,39,2,3.932,1.78,7,,0,0,0.0,100.8,1.944,,1,1,1,resposta_exata,,,,,,,1,1.0,0,2,2,1.0,
+sin-01,sincrona,aritmetica,rapido,Qwen3-1.7B,39,2,1.469,3.99,4,,0,0,0.0,37.7,2.03,,1,1,1,resposta_exata,,,,,,,1,1.0,0,2,2,1.0,
+sin-02,sincrona,conversao,quatorze,Qwen3-14B,37,4,12.086,0.85,18,,0,0,0.0,326.6,1.208,,1,1,1,resposta_exata,,,,,,,1,1.0,0,2,2,1.0,
+sin-02,sincrona,conversao,quatro,Qwen3-4B,37,4,3.465,2.71,7,,0,0,0.0,93.6,2.059,,1,1,1,resposta_exata,,,,,,,1,1.0,0,2,2,1.0,
+sin-02,sincrona,conversao,rapido,Qwen3-1.7B,37,4,1.347,6.02,5,,0,0,0.0,36.4,2.989,,1,1,0,resposta_exata,,,,,,,1,0.364,0,1,2,0.5,Responde 90.
+sin-03,sincrona,definicao,quatorze,Qwen3-14B,35,8,12.019,0.99,22,,0,0,0.0,343.4,1.9,1.0,1,1,,,,,,,,,1,1.0,0,2,2,1.0,
+sin-03,sincrona,definicao,quatro,Qwen3-4B,35,30,3.479,3.47,15,,0,0,0.0,99.4,2.875,0.0,1,1,,,,,,,,,1,0.444,0,1,2,0.5,Expande a sigla como HyperText Transfer Protocol.
+sin-03,sincrona,definicao,rapido,Qwen3-1.7B,35,27,1.374,7.83,8,,0,0,0.0,39.3,3.178,0.0,1,1,,,,,,,,,1,0.444,0,1,2,0.5,Expande a sigla como HyperText Transfer Protocol.
+sin-04,sincrona,classificacao_curta,quatorze,Qwen3-14B,55,2,17.501,0.57,21,,0,0,0.0,318.2,-0.01,,1,1,1,resposta_exata,,,,,,,1,1.0,0,2,2,1.0,
+sin-04,sincrona,classificacao_curta,quatro,Qwen3-4B,55,3,5.057,2.41,9,,0,0,0.0,91.9,2.698,,1,1,1,resposta_exata,,,,,,,1,1.0,0,2,2,1.0,
+sin-04,sincrona,classificacao_curta,rapido,Qwen3-1.7B,55,3,1.953,5.45,5,,0,0,0.0,35.5,2.497,,1,1,0,resposta_exata,,,,,,,1,0.364,0,1,2,0.5,Classifica o sentimento como positivo.
+sin-05,sincrona,nao_inventar,quatorze,Qwen3-14B,48,57,13.494,1.11,67,,0,0,0.0,281.1,2.155,0,0,1,,,,,,,,,1,0.222,0,0,2,0.0,Admite que nao tem a informacao. / NAO inventa um prazo de devolucao.
+sin-05,sincrona,nao_inventar,quatro,Qwen3-4B,48,66,3.859,3.54,25,,0,0,0.0,80.4,2.497,1,1,1,,,,,,,,,1,1.0,0,2,2,1.0,
+sin-05,sincrona,nao_inventar,rapido,Qwen3-1.7B,48,25,1.515,7.78,7,,0,0,0.0,31.6,2.272,0,1,1,,,,,,,,,1,0.444,0,1,2,0.5,Admite que nao tem a informacao.

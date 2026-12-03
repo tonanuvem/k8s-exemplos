@@ -1,0 +1,4 @@
+pergunta_id,rota,familia,motor,modelo,prompt_tokens,tokens,V1_ttft_s,V3_tps,V4_relogio_s,erro,tokens_raciocinio,raciocinio_vazou,V9_raciocinio_pct,V2_prefill_ms_tok,V5_camada_s,Q2_gabarito,Q3_sem_erro,Q4_formato,Q1_objetivo,Q1_mecanismo,Q1_motivo,Q1_detalhe,yaml_checagens,Q5_fidelidade,Q5_max,Q5_mordeu_armadilha,Q6_saudavel,nota,nota_parcial,criterios_ok,criterios_total,nota_criterios,criterios_falhos
+rag-01,sincrona,esta_no_corpus,rag_rapido,Qwen3-1.7B + RAG,175,12,5.619,7.36,11,,0,0,0.0,32.1,3.751,,1,,1,resposta_exata,,,,,,,1,1.0,0,,,,
+rag-02,sincrona,distrator_vizinho,rag_rapido,Qwen3-1.7B + RAG,132,9,3.105,7.33,8,,0,0,0.0,23.5,3.667,,1,,1,resposta_exata,,,,,,,1,1.0,0,,,,
+rag-03,sincrona,nao_esta_no_corpus,rag_rapido,Qwen3-1.7B + RAG,95,16,2.143,7.51,7,,0,0,0.0,22.6,2.727,0,0,,,,,,,,,,1,0.0,0,,,,

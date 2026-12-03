@@ -1,0 +1,31 @@
+{
+ "fase": "R2",
+ "pergunta_id": "rag-03",
+ "rota": "sincrona",
+ "anexo": null,
+ "motor": "rag_rapido",
+ "modelo": "Qwen3-1.7B + RAG",
+ "topologia": "1 no + embedder Qwen3-Embedding-0.6B",
+ "resposta": "Não, a Loja Aurora não aceita pagamento em criptomoeda.",
+ "raciocinio": "",
+ "prompt_tokens": 95,
+ "completion_tokens": 17,
+ "cached_tokens": 34,
+ "ttft_s": 2.143,
+ "ttfa_s": 2.143,
+ "tps": 7.51,
+ "tokens": 16,
+ "tokens_raciocinio": 0,
+ "embed_s": 0.315,
+ "busca_s": 0.001,
+ "rag_s": 0.316,
+ "trechos": [
+  "Loja Aurora -- politicas de atendimento (documento interno, versao 4.2)"
+ ],
+ "similaridades": [
+  0.5621
+ ],
+ "relogio_s": 7,
+ "iniciado_em": "2026-12-03T11:09:06+00:00",
+ "erro": null
+}

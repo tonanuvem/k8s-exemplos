@@ -1,0 +1,41 @@
+{
+  "fase": "I",
+  "pergunta_id": "sin-01",
+  "rota": "sincrona",
+  "anexo": null,
+  "motor": "quatro",
+  "modelo": "Qwen3-4B",
+  "topologia": "1 no",
+  "resposta": "12",
+  "raciocinio": "",
+  "rota_classificador": "simples",
+  "recursos": {
+    "amostras": 10,
+    "pico": {
+      "motor-4b-7c7d5cfd85-zpf78": {
+        "cpu_m": 1971,
+        "mem_mi": 4307
+      },
+      "n8n-76ff98f699-t9d96": {
+        "cpu_m": 4,
+        "mem_mi": 341
+      },
+      "langgraph-4b-6fd5f5ccc7-njmxn": {
+        "cpu_m": 3,
+        "mem_mi": 102
+      }
+    }
+  },
+  "prompt_tokens": 39,
+  "completion_tokens": 3,
+  "cached_tokens": 38,
+  "ttfa_s": 0.283,
+  "ttft_s": 0.283,
+  "tps": 1.84,
+  "tokens": 2,
+  "tokens_raciocinio": 0,
+  "relogio_s": 4,
+  "iniciado_em": "2026-12-03T10:42:52+00:00",
+  "erro": null,
+  "erro_detalhe": null
+}

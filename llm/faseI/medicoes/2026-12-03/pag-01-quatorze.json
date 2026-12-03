@@ -1,0 +1,41 @@
+{
+  "fase": "I",
+  "pergunta_id": "pag-01",
+  "rota": "assincrona",
+  "anexo": "anexos/comentarios-rede.md",
+  "motor": "quatorze",
+  "modelo": "Qwen3-14B",
+  "topologia": "1 no (denso)",
+  "resposta": "O comentário [c8] entra no fluxo jurídico hoje, pois menciona o vazamento de dados pessoais de terceiros, o que exige posicionamento oficial imediato conforme as notas do time de atendimento.",
+  "raciocinio": "",
+  "rota_classificador": "complexo",
+  "recursos": {
+    "amostras": 590,
+    "pico": {
+      "motor-14b-597464644f-58gpx": {
+        "cpu_m": 1971,
+        "mem_mi": 7681
+      },
+      "n8n-76ff98f699-t9d96": {
+        "cpu_m": 49,
+        "mem_mi": 346
+      },
+      "langgraph-14b-69f55fdb44-58h8t": {
+        "cpu_m": 2,
+        "mem_mi": 102
+      }
+    }
+  },
+  "prompt_tokens": 790,
+  "completion_tokens": 50,
+  "cached_tokens": 0,
+  "ttfa_s": 218.044,
+  "ttft_s": 218.044,
+  "tps": 0.98,
+  "tokens": 49,
+  "tokens_raciocinio": 0,
+  "relogio_s": 269,
+  "iniciado_em": "2026-12-03T10:20:59+00:00",
+  "erro": null,
+  "erro_detalhe": null
+}

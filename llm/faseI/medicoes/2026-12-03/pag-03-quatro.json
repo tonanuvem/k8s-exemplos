@@ -1,0 +1,41 @@
+{
+  "fase": "I",
+  "pergunta_id": "pag-03",
+  "rota": "assincrona",
+  "anexo": "anexos/comentarios-rede.md",
+  "motor": "quatro",
+  "modelo": "Qwen3-4B",
+  "topologia": "1 no",
+  "resposta": "Problemas técnicos no aplicativo incluem a aplicação fechar sozinha quando a aba de pedidos é aberta, problemas de busca travando, filtro de tamanho confuso, e possíveis issues com a busca de lojas por CEP.",
+  "raciocinio": "",
+  "rota_classificador": "complexo",
+  "recursos": {
+    "amostras": 63,
+    "pico": {
+      "motor-4b-7c7d5cfd85-zpf78": {
+        "cpu_m": 1970,
+        "mem_mi": 4200
+      },
+      "langgraph-4b-6fd5f5ccc7-njmxn": {
+        "cpu_m": 3,
+        "mem_mi": 102
+      },
+      "n8n-76ff98f699-t9d96": {
+        "cpu_m": 3,
+        "mem_mi": 342
+      }
+    }
+  },
+  "prompt_tokens": 775,
+  "completion_tokens": 55,
+  "cached_tokens": 734,
+  "ttfa_s": 5.721,
+  "ttft_s": 5.721,
+  "tps": 2.85,
+  "tokens": 54,
+  "tokens_raciocinio": 0,
+  "relogio_s": 27,
+  "iniciado_em": "2026-12-03T10:36:47+00:00",
+  "erro": null,
+  "erro_detalhe": null
+}

@@ -1,0 +1,41 @@
+{
+  "fase": "I",
+  "pergunta_id": "pag-03",
+  "rota": "assincrona",
+  "anexo": "anexos/comentarios-rede.md",
+  "motor": "quatorze",
+  "modelo": "Qwen3-14B",
+  "topologia": "1 no (denso)",
+  "resposta": "Aplicativo fecha sozinho ao abrir a aba de pedidos. Filtro de tamanho ainda está confuso. Problemas com atualização e desempenho do app.",
+  "raciocinio": "",
+  "rota_classificador": "complexo",
+  "recursos": {
+    "amostras": 117,
+    "pico": {
+      "motor-14b-597464644f-58gpx": {
+        "cpu_m": 1969,
+        "mem_mi": 7681
+      },
+      "n8n-76ff98f699-t9d96": {
+        "cpu_m": 4,
+        "mem_mi": 340
+      },
+      "langgraph-14b-69f55fdb44-58h8t": {
+        "cpu_m": 2,
+        "mem_mi": 102
+      }
+    }
+  },
+  "prompt_tokens": 775,
+  "completion_tokens": 38,
+  "cached_tokens": 734,
+  "ttfa_s": 15.958,
+  "ttft_s": 15.958,
+  "tps": 1.0,
+  "tokens": 37,
+  "tokens_raciocinio": 0,
+  "relogio_s": 55,
+  "iniciado_em": "2026-12-03T10:27:09+00:00",
+  "erro": null,
+  "erro_detalhe": null
+}

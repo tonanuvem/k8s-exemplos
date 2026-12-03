@@ -1,0 +1,41 @@
+{
+  "fase": "I",
+  "pergunta_id": "pag-02",
+  "rota": "assincrona",
+  "anexo": "anexos/comentarios-rede.md",
+  "motor": "quatorze",
+  "modelo": "Qwen3-14B",
+  "topologia": "1 no (denso)",
+  "resposta": "[{\"id\": \"c1\", \"sentimento\": \"positivo\", \"categoria\": \"entrega\"}, {\"id\": \"c4\", \"sentimento\": \"positivo\", \"categoria\": \"atendimento\"}, {\"id\": \"c6\", \"sentimento\": \"neutro\", \"categoria\": \"spam\"}]",
+  "raciocinio": "",
+  "rota_classificador": "complexo",
+  "recursos": {
+    "amostras": 216,
+    "pico": {
+      "motor-14b-597464644f-58gpx": {
+        "cpu_m": 1971,
+        "mem_mi": 7681
+      },
+      "n8n-76ff98f699-t9d96": {
+        "cpu_m": 4,
+        "mem_mi": 340
+      },
+      "langgraph-14b-69f55fdb44-58h8t": {
+        "cpu_m": 2,
+        "mem_mi": 102
+      }
+    }
+  },
+  "prompt_tokens": 828,
+  "completion_tokens": 69,
+  "cached_tokens": 734,
+  "ttfa_s": 29.85,
+  "ttft_s": 29.85,
+  "tps": 0.98,
+  "tokens": 68,
+  "tokens_raciocinio": 0,
+  "relogio_s": 101,
+  "iniciado_em": "2026-12-03T10:25:28+00:00",
+  "erro": null,
+  "erro_detalhe": null
+}

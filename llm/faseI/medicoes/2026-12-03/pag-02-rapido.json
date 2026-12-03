@@ -1,0 +1,41 @@
+{
+  "fase": "I",
+  "pergunta_id": "pag-02",
+  "rota": "assincrona",
+  "anexo": "anexos/comentarios-rede.md",
+  "motor": "rapido",
+  "modelo": "Qwen3-1.7B",
+  "topologia": "replicas, 1 no cada",
+  "resposta": "```json\n[\n  {\n    \"id\": \"c1\",\n    \"sentimento\": \"positivo\",\n    \"categoria\": \"atendimento\"\n  },\n  {\n    \"id\": \"c4\",\n    \"sentimento\": \"positivo\",\n    \"categoria\": \"atendimento\"\n  },\n  {\n    \"id\": \"c6\",\n    \"sentimento\": \"positivo\",\n    \"categoria\": \"atendimento\"\n  }\n]\n```",
+  "raciocinio": "",
+  "rota_classificador": "complexo",
+  "recursos": {
+    "amostras": 50,
+    "pico": {
+      "motor-rapido-7bc78cfd6b-zn6l2": {
+        "cpu_m": 1971,
+        "mem_mi": 2603
+      },
+      "langgraph-rapido-749d6cd8d9-mndrw": {
+        "cpu_m": 3,
+        "mem_mi": 102
+      },
+      "n8n-76ff98f699-t9d96": {
+        "cpu_m": 3,
+        "mem_mi": 343
+      }
+    }
+  },
+  "prompt_tokens": 828,
+  "completion_tokens": 94,
+  "cached_tokens": 734,
+  "ttfa_s": 3.577,
+  "ttft_s": 3.577,
+  "tps": 6.19,
+  "tokens": 93,
+  "tokens_raciocinio": 0,
+  "relogio_s": 21,
+  "iniciado_em": "2026-12-03T10:40:08+00:00",
+  "erro": null,
+  "erro_detalhe": null
+}

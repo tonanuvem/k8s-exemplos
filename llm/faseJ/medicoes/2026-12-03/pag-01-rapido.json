@@ -1,0 +1,41 @@
+{
+  "fase": "I",
+  "pergunta_id": "pag-01",
+  "rota": "assincrona",
+  "anexo": "anexos/comentarios-rede.md",
+  "motor": "rapido",
+  "modelo": "Qwen3-1.7B",
+  "topologia": "replicas, 1 no cada",
+  "resposta": "O comentário de @marilia_s entra no fluxo jurídico, pois é sobre entrega e envolve dinheiro já debitado.",
+  "raciocinio": "",
+  "rota_classificador": "complexo",
+  "recursos": {
+    "amostras": 20,
+    "pico": {
+      "motor-rapido-7bc78cfd6b-vcczb": {
+        "cpu_m": 491,
+        "mem_mi": 2757
+      },
+      "motor-rapido-7bc78cfd6b-zn6l2": {
+        "cpu_m": 376,
+        "mem_mi": 2767
+      },
+      "n8n-76ff98f699-t9d96": {
+        "cpu_m": 22,
+        "mem_mi": 343
+      }
+    }
+  },
+  "prompt_tokens": 790,
+  "completion_tokens": 28,
+  "cached_tokens": 734,
+  "ttfa_s": 3.041,
+  "ttft_s": 3.041,
+  "tps": 6.18,
+  "tokens": 27,
+  "tokens_raciocinio": 0,
+  "relogio_s": 10,
+  "iniciado_em": "2026-12-03T10:46:07+00:00",
+  "erro": null,
+  "erro_detalhe": null
+}

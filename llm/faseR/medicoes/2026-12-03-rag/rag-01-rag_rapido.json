@@ -1,0 +1,33 @@
+{
+ "fase": "R2",
+ "pergunta_id": "rag-01",
+ "rota": "sincrona",
+ "anexo": null,
+ "motor": "rag_rapido",
+ "modelo": "Qwen3-1.7B + RAG",
+ "topologia": "1 no + embedder Qwen3-Embedding-0.6B",
+ "resposta": "21 dias corridos contados da data de entrega.",
+ "raciocinio": "",
+ "prompt_tokens": 228,
+ "completion_tokens": 13,
+ "cached_tokens": 0,
+ "ttft_s": 6.966,
+ "ttfa_s": 6.966,
+ "tps": 7.11,
+ "tokens": 12,
+ "tokens_raciocinio": 0,
+ "embed_s": 0.339,
+ "busca_s": 0.001,
+ "rag_s": 0.34,
+ "trechos": [
+  "Devolucao",
+  "Prazo de entrega"
+ ],
+ "similaridades": [
+  0.7507,
+  0.6867
+ ],
+ "relogio_s": 12,
+ "iniciado_em": "2026-12-03T11:07:51+00:00",
+ "erro": null
+}
