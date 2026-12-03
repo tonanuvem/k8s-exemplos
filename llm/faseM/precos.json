@@ -1,0 +1,19 @@
+{
+  "consultado_em": "2026-12-02",
+  "fonte": "https://b0.p.awsstatic.com/pricing/2.0/meteredUnitMaps/ec2/USD/current/ec2-ondemand-without-sec-sel/US%20East%20(N.%20Virginia)/Linux/index.json",
+  "nota_fonte": "E o JSON que a propria pagina de precos sob demanda da AWS consome. A API pricing:GetProducts e negada pela policy do Learner Lab, entao a fonte e o dado publicado, nao a API.",
+  "publicado_pela_aws_em": "2026-12-01T19:55:09Z",
+  "regiao": "us-east-1 (US East, N. Virginia)",
+  "nota_regiao": "Assumida pelos IPs publicos do lab (faixas 44.x e 100.24.x) e pelo padrao do AWS Academy Learner Lab. Se a turma rodar em outra regiao o preco muda -- mas as RAZOES entre motores nao, porque todas as instancias sao do mesmo tipo.",
+  "sistema": "Linux, sob demanda, sem contrato",
+  "moeda": "USD",
+  "por_hora": {
+    "r5.large":  0.126,
+    "r5.xlarge": 0.252,
+    "t2.large":  0.0928
+  },
+  "o_que_e_cada_uma": {
+    "r5.large": "os 7 nos do cluster genai: 2 vCPU, 16 GiB",
+    "t2.large": "a VM do code-server: 2 vCPU, 8 GiB"
+  }
+}

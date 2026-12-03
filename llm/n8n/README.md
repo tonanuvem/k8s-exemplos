@@ -159,18 +159,80 @@ o erro que fez a Fase 2 medir 36 s onde o prefill real era 1,06 s.
 | `Gravar resultado` | Read/Write Files from Disk | o JSON, com `enfileirado_em` preservado para o lead time |
 | `Remover da fila` | Code | só depois de gravar: se o motor morrer, a tarefa fica pendente e é retomada — é a previsão de resiliência da Fase N |
 
-### 4. `bateria-fase-I` — o que mede
+### 4. `bateria` — o que mede  ·  **a construir**
+
+> **Estado em 02/12:** especificado, nunca construído. As sete baterias de
+> 30/11 rodaram por `bateria.sh`, por ssh no master — **o n8n não conduziu
+> nenhuma medição**. Este é o fluxo que fecha esse buraco.
 
 | nó | tipo | o que faz |
 | :--- | :--- | :--- |
 | `Disparar` | Manual / Schedule Trigger | manual no desenvolvimento, agendado para a bateria |
 | `Ler perguntas` | Read/Write Files from Disk | `perguntas.json` de `/models/n8n/bateria/` |
-| `Expandir` | Code | produto perguntas × motores, **agrupado por anexo** (Fase J: agrupar é relógio de graça, e a comparação com a embaralhada é o experimento) |
-| `Já respondida?` | Code + If | pula se o arquivo de saída existe |
+| `Expandir` | Code (Python) | produto perguntas × motores, **agrupado por anexo** (Fase J: agrupar é relógio de graça, e a comparação com a embaralhada é o experimento) |
+| `Já respondida?` | Code + If | pula se o arquivo de saída existe — a bateria tem de ser **retomável**, porque o lab expira sozinho e já custou uma bateria pela metade |
 | `Uma por vez` | Loop Over Items, **batch = 1** | serial de propósito: medir uma coisa por vez é a regra do projeto |
-| `Chamar motor` | HTTP Request | `langgraph-{{ $json.motor }}`, timeout pela rota da pergunta |
+| `Chamar motor` | HTTP Request | **`POST http://langgraph:8000/run`, corpo `{prompt, motor}`** |
 | `Gravar` | Read/Write Files from Disk | um arquivo por resposta |
-| `Resumo` | Code | respondidas, falhas e relógio acumulado, para o canvas |
+| `Resumo` | Code (Python) | respondidas, falhas e relógio acumulado, para o canvas |
+
+> **O que mudou neste fluxo em 02/12.** Antes o nó `Chamar motor` tinha de
+> montar a URL (`langgraph-{{ $json.motor }}`), porque cada motor tinha um
+> LangGraph próprio. Com o motor indo **no corpo do pedido**, a URL é uma só
+> e os seis motores passam a existir para o n8n — incluindo `4b`, `14b`,
+> `20b` e `teto`, que antes ele simplesmente não enxergava.
+
+**O que este fluxo NÃO deve fazer:** calcular indicador. Quem calcula é o
+`avaliar.py`. Duas implementações do mesmo cálculo, uma em Python e outra em
+Code node, divergem — é questão de tempo. O fluxo grava a resposta crua e o
+relógio; o resto é derivado.
+
+### 5. `comparar` — o contraste do RAG, lado a lado  ·  **a construir**
+
+O resultado mais forte do projeto: a **mesma pergunta** respondida errada sem
+busca e certa com busca. Hoje isso roda por script e some num terminal.
+
+| nó | tipo | o que faz |
+| :--- | :--- | :--- |
+| `Entrada` | Webhook `POST /comparar` ou Manual | recebe `{pergunta}` |
+| `Dois caminhos` | Code (Python) | emite **dois** itens: `{caminho: "direto", url: "http://langgraph:8000/run", motor: "rapido"}` e `{caminho: "rag", url: "http://langgraph-rag:8000/run"}` |
+| `Um por vez` | Loop Over Items, **batch = 1** | ver o aviso abaixo |
+| `Chamar` | HTTP Request | `POST {{ $json.url }}`, corpo `{prompt, motor}` |
+| `Juntar` | Merge (combine by position) | emparelha as duas respostas |
+| `Mostrar` | Code (Python) | monta a tabela de duas colunas para o canvas |
+| `Gravar` | Read/Write Files from Disk | um arquivo por caminho, no esquema de sempre |
+
+> **O `batch = 1` aqui não é estilo, é a medição.** Os dois caminhos batem no
+> **mesmo cluster**: disparados em paralelo, competem por CPU e os dois
+> relógios saem errados — e errados para mais, que é o jeito que não se
+> percebe. Em série, cada um mede o que mediria sozinho.
+
+A pergunta de demonstração é a do `sin-05` / `rag-01`: *"qual é o prazo de
+devolução da Loja Aurora?"*. Sem busca, o `1.7B` inventa "14 dias" e o
+`gpt-oss-120b` inventa "30 dias corridos com embalagem original"; com busca,
+o `1.7B` responde **21 dias**, que é o que o corpus diz.
+
+### 6. `painel` — ler os resultados sem ssh  ·  **a construir**
+
+| nó | tipo | o que faz |
+| :--- | :--- | :--- |
+| `Disparar` | Manual Trigger | |
+| `Listar resultados` | Read/Write Files from Disk | glob em `/models/n8n/resultados/**`, **com `alwaysOutputData`** |
+| `Extrair` | Extract from File | um item por arquivo |
+| `Progresso` | Code (Python) | respondidas, faltando, relógio acumulado, erros **por classe** |
+| `Grade` | Code (Python) | lê o `resultados.csv` que o `avaliar.py` escreveu e mostra a grade pergunta × motor |
+
+**Por que o `painel` lê o CSV em vez de recalcular.** O `avaliar.py` é o único
+lugar onde indicador é calculado, e ele já escreve `resultados.csv`. Um Code
+node que recalculasse daria uma segunda implementação para divergir da
+primeira — e foi recalculando à mão que este projeto já produziu cinco
+defeitos de comparador. O painel **mostra**; o `avaliar.py` **calcula**.
+
+> **Pendência conhecida no `chat-sincrono`.** O nó `Gravar` está na
+> especificação (seção 1) e **não está no export**: a rota síncrona responde
+> e não grava resultado nenhum. Tem de entrar antes do `Responder`, com o
+> mesmo esquema dos outros, senão a rota que o aluno mais usa é a única que
+> não deixa rastro.
 
 ## Versionar e importar
 

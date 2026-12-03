@@ -27,7 +27,13 @@ ser batida de uma vez e na ordem certa.
 
 ---
 
-# Bloco 1 — sem cluster
+# Bloco 1 — sem cluster  ·  **FECHADO em 03/12/2026**
+
+> Os dez itens estão feitos e empurrados. O que resta do Bloco 1 exige
+> cluster: **construir** os fluxos do n8n (a especificação está pronta em
+> [`n8n/README.md`](n8n/README.md), mas JSON de fluxo escrito à mão não é
+> verificável) e **validar** todo o instrumento novo, que ainda não rodou
+> contra um cluster nenhum — é o item 2.0.
 
 Tudo aqui é código e documento. Pode ser feito hoje, e **tem de vir antes** do
 Bloco 2: medição com instrumento velho é medição jogada fora.
@@ -379,16 +385,16 @@ primeira pergunta.
 
 | # | item | bloco | depende de | custo |
 | :--- | :--- | :--- | :--- | ---: |
-| 1.1 | CPU e memória por item | sem cluster | — | código |
-| 1.2 | fatia de tráfego por motor (**Fase K**) | sem cluster | — | código |
-| 1.3 | raciocínio: guarda → indicador | sem cluster | — | texto |
-| 1.4 | min/mediana/máx | sem cluster | — | `avaliar.py` |
-| 1.5 | `error.type` | sem cluster | — | código |
-| 1.6 | 2–3 critérios por pergunta | sem cluster | decisão 2 | `perguntas.json` |
-| 1.7 | motor no corpo do pedido | sem cluster | — | LangGraph |
-| 1.8 | os quatro fluxos do n8n | sem cluster | 1.7 | n8n |
-| 1.9 | manifesto do `gpt-oss-20b` | sem cluster | — | YAML |
-| 1.10 | Fase M, metade do preço | sem cluster | — | planilha |
+| 1.1 | CPU e memória por item | sem cluster | — | **feito** |
+| 1.2 | fatia de tráfego por motor (**Fase K**) | sem cluster | — | **feito** |
+| 1.3 | raciocínio: guarda → indicador | sem cluster | — | **feito** |
+| 1.4 | min/mediana/máx | sem cluster | — | **feito** |
+| 1.5 | `error.type` | sem cluster | — | **feito** |
+| 1.6 | 31 critérios por pergunta | sem cluster | decisão 2 | **feito** |
+| 1.7 | motor no corpo do pedido | sem cluster | — | **feito** |
+| 1.8 | fluxos do n8n **especificados** | sem cluster | 1.7 | **feito** (construir exige cluster) |
+| 1.9 | manifesto do `gpt-oss-20b` | sem cluster | — | **feito** |
+| 1.10 | Fase M, com preço real | sem cluster | — | **feito** |
 | 1.11 | `--referencia` no `avaliar.py` | sem cluster | decisão 1 | **feito** |
 | 2.0 | subir e validar | lab | 1.1–1.6 | 20 min |
 | 2.1 | **Fase S — `gpt-oss-20b`** | lab | 1.9 | 20 min |
