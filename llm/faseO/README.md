@@ -167,6 +167,13 @@ rótulos. Nota 0,97 na rota assíncrona contra 0,84 do segundo colocado.
 > entre 30B e 120B.** O que os 59 GiB compraram sobre o `30B` foi uma
 > categoria, ao custo de **4× mais nós × relógio**. Isso é mais preciso e mais
 > útil para a aula do que a previsão que eu havia registrado.
+>
+> **CORRIGIDO em 03/12 pela Fase S, e a conclusao acima esta errada.** O
+> `gpt-oss-20b` tem **3,6B ativos** -- MENOS que o `Qwen3-4B` -- e fecha o
+> `pag-02` com **6/6**, num no so, incluindo o `c4`. Entao o degrau **nao e
+> de tamanho**: e de modelo. Arquitetura, dados de treino e pos-treino
+> explicam mais que contagem de parametros ativos. Ver
+> [`../faseS/README.md`](../faseS/README.md).
 
 ### E o `sin-05`: previsão confirmada, do jeito pior
 
