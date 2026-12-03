@@ -60,9 +60,10 @@ uma pergunta le-se como empate.
 
 ## Contra a medicao de referencia
 
-Referencia: `/home/ec2-user/resultados-fase-I-v2`. Compara o que sobrevive a troca de
+Referencia: `./medicoes/2026-12-03`. Compara o que sobrevive a troca de
 instrumento -- **relogio por item** e **acerto objetivo**. Diferenca
-de relogio abaixo de 15% conta como igual: o lab varia sozinho.
+de relogio abaixo de 15% **ou** de 2 s conta como igual: o lab varia
+sozinho, e 2 s e a resolucao do relogio (gravado em segundos).
 
 | pergunta | motor | relogio ref | relogio agora | | Q1 ref | Q1 agora | |
 | :--- | :--- | ---: | ---: | :--- | :---: | :---: | :--- |
@@ -81,7 +82,7 @@ de relogio abaixo de 15% conta como igual: o lab varia sozinho.
 | pag-03 | rapido | 12 s | 14 s | **+17%** | - | - |  |
 | pag-04 | rapido | 33 s | 33 s | igual | 1 | 1 | igual |
 | pag-05 | rapido | 15 s | 13 s | igual | - | - |  |
-| sin-01 | rapido | 4 s | 3 s | **-25%** | 1 | 1 | igual |
+| sin-01 | rapido | 4 s | 3 s | igual | 1 | 1 | igual |
 | sin-02 | rapido | 5 s | 3 s | **-40%** | 0 | 0 | igual |
 | sin-03 | rapido | 8 s | 7 s | igual | - | - |  |
 | sin-04 | rapido | 5 s | 5 s | igual | 0 | 0 | igual |
