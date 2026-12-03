@@ -100,9 +100,15 @@ spec:
       initContainers:
         # A imagem do n8n roda como uid 1000 (usuario "node") e /models e de
         # root. Sem este chown o n8n sobe e morre sem conseguir gravar.
+        #
+        # E cada pasta de resultado tem de existir ANTES: o no Read/Write
+        # Files grava com o caminho pronto e NAO cria diretorio pai. Faltavam
+        # "sincrona" (o Gravar novo do chat-sincrono), "bateria" (o fluxo que
+        # mede) e "comparar" -- tres dos quatro fluxos gravariam em pasta
+        # inexistente, que e erro de execucao e nao aviso.
         - name: permissao
           image: busybox:1.37
-          command: ["sh", "-c", "mkdir -p /models/n8n /models/rotas/fila /models/rotas/resultados/assincrona /models/rotas/bateria && chown -R 1000:1000 /models/n8n /models/rotas"]
+          command: ["sh", "-c", "mkdir -p /models/n8n /models/rotas/fila /models/rotas/resultados/assincrona /models/rotas/resultados/sincrona /models/rotas/resultados/bateria /models/rotas/resultados/comparar /models/rotas/bateria && chown -R 1000:1000 /models/n8n /models/rotas"]
           volumeMounts:
             - { name: models, mountPath: /models }
       containers:

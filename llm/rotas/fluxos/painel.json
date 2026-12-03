@@ -1,0 +1,246 @@
+{
+  "updatedAt": "2026-12-03T19:08:32.621Z",
+  "createdAt": "2026-12-03T19:08:32.621Z",
+  "id": "rotaPainel",
+  "name": "painel",
+  "description": null,
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "n-disparar",
+      "name": "Disparar",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "painel",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "n-disparar-por-webhook",
+      "name": "Disparar por webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        80
+      ],
+      "webhookId": "rota-painel"
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "/models/rotas/resultados/**/*.json",
+        "options": {}
+      },
+      "id": "n-listar-resultados",
+      "name": "Listar resultados",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        200,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "fromJson",
+        "destinationKey": "conteudo",
+        "options": {}
+      },
+      "id": "n-extrair",
+      "name": "Extrair",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        400,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "language": "python",
+        "pythonCode": "# O sandbox do Python nao tem hasattr nem getattr: todo acesso vai em\n# try/except. E os itens de _items sao dict simples, entao e item[\"json\"].\ndef g(d, k, padrao=None):\n    try:\n        v = d[k]\n    except Exception:\n        return padrao\n    if v is None:\n        return padrao\n    return v\n\n\ndef corpo(item):\n    try:\n        return item[\"json\"]\n    except Exception:\n        return {}\n\n# Respondidas, erros por CLASSE e relogio acumulado.\nn = 0\nrelogio = 0.0\nerros = {}\npor_fase = {}\npor_motor = {}\nsem_relogio = 0\nraciocinio_vazado = 0\n\nfor i in _items:\n    c = corpo(i)\n    d = g(c, \"conteudo\", c)\n    try:\n        d = d[0]\n    except Exception:\n        pass\n    pid = g(d, \"pergunta_id\")\n    if not pid:\n        continue\n    n = n + 1\n    r = g(d, \"relogio_s\")\n    if r:\n        relogio = relogio + r\n    else:\n        sem_relogio = sem_relogio + 1\n    e = g(d, \"erro\")\n    if e:\n        erros[e] = g(erros, e, 0) + 1\n    f = g(d, \"fase\", \"?\")\n    por_fase[f] = g(por_fase, f, 0) + 1\n    m = g(d, \"motor\", \"?\")\n    por_motor[m] = g(por_motor, m, 0) + 1\n    # Guarda: tokens_raciocinio tem de ser 0. Se nao for, o /no_think falhou\n    # e aquela linha mediu raciocinio invisivel em vez de prefill.\n    if g(d, \"tokens_raciocinio\", 0):\n        raciocinio_vazado = raciocinio_vazado + 1\n\nn_erros = 0\nfor k in erros:\n    n_erros = n_erros + erros[k]\n\nreturn [{\"json\": {\n    \"resultados\": n,\n    \"com_erro\": n_erros,\n    \"erros_por_classe\": erros,\n    \"por_fase\": por_fase,\n    \"por_motor\": por_motor,\n    \"relogio_total_s\": round(relogio, 1),\n    \"relogio_medio_s\": round(relogio / n, 1) if n else None,\n    \"sem_relogio\": sem_relogio,\n    \"GUARDA_raciocinio_vazado\": raciocinio_vazado,\n    \"aviso\": \"nota e acerto objetivo NAO saem daqui: rode faseI/avaliar.py\",\n}}]\n"
+      },
+      "id": "n-progresso",
+      "name": "Progresso",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        600,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "language": "python",
+        "pythonCode": "# O sandbox do Python nao tem hasattr nem getattr: todo acesso vai em\n# try/except. E os itens de _items sao dict simples, entao e item[\"json\"].\ndef g(d, k, padrao=None):\n    try:\n        v = d[k]\n    except Exception:\n        return padrao\n    if v is None:\n        return padrao\n    return v\n\n\ndef corpo(item):\n    try:\n        return item[\"json\"]\n    except Exception:\n        return {}\n\n# Grade pergunta x motor: o que EXISTE e quanto custou. Presenca e relogio\n# sao progresso; qualidade e do avaliar.py.\ncelulas = {}\nperguntas = {}\nmotores = {}\nfor i in _items:\n    c = corpo(i)\n    d = g(c, \"conteudo\", c)\n    try:\n        d = d[0]\n    except Exception:\n        pass\n    pid = g(d, \"pergunta_id\")\n    m = g(d, \"motor\")\n    if not pid or not m:\n        continue\n    perguntas[pid] = True\n    motores[m] = True\n    celulas[pid + \"|\" + m] = {\n        \"relogio_s\": g(d, \"relogio_s\"),\n        \"tokens\": g(d, \"tokens\"),\n        \"cached_tokens\": g(d, \"cached_tokens\"),\n        \"erro\": g(d, \"erro\"),\n    }\n\nordem_m = sorted(motores)\nlinhas = []\ncabecalho = \"pergunta\"\nfor m in ordem_m:\n    cabecalho = cabecalho + \" | \" + m\nlinhas.append(cabecalho)\nfor p in sorted(perguntas):\n    linha = p\n    for m in ordem_m:\n        cel = g(celulas, p + \"|\" + m)\n        if not cel:\n            linha = linha + \" | -\"\n        elif g(cel, \"erro\"):\n            linha = linha + \" | ERRO\"\n        else:\n            linha = linha + \" | \" + str(g(cel, \"relogio_s\", \"?\")) + \"s\"\n    linhas.append(linha)\n\nreturn [{\"json\": {\n    \"motores\": ordem_m,\n    \"perguntas\": sorted(perguntas),\n    \"celulas\": celulas,\n    \"grade\": \"\\n\".join(linhas),\n    \"legenda\": \"valor = relogio em segundos; '-' = nao respondida; qualidade vem do avaliar.py\",\n}}]\n"
+      },
+      "id": "n-grade",
+      "name": "Grade",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        600,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "numberInputs": 2
+      },
+      "id": "n-juntar-painel",
+      "name": "Juntar painel",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        800,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "allIncomingItems",
+        "options": {}
+      },
+      "id": "n-responder",
+      "name": "Responder",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1000,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Disparar": {
+      "main": [
+        [
+          {
+            "node": "Listar resultados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Disparar por webhook": {
+      "main": [
+        [
+          {
+            "node": "Listar resultados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Listar resultados": {
+      "main": [
+        [
+          {
+            "node": "Extrair",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrair": {
+      "main": [
+        [
+          {
+            "node": "Progresso",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Grade",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Progresso": {
+      "main": [
+        [
+          {
+            "node": "Juntar painel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Grade": {
+      "main": [
+        [
+          {
+            "node": "Juntar painel",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Juntar painel": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": null,
+  "nodeGroups": [],
+  "pinData": {},
+  "versionId": "b33d5789-4354-4c9c-9455-e564f93a1b75",
+  "activeVersionId": "b33d5789-4354-4c9c-9455-e564f93a1b75",
+  "versionCounter": 2,
+  "triggerCount": 1,
+  "sourceWorkflowId": null,
+  "tags": [],
+  "shared": [
+    {
+      "updatedAt": "2026-12-03T19:08:32.641Z",
+      "createdAt": "2026-12-03T19:08:32.641Z",
+      "role": "workflow:owner",
+      "workflowId": "rotaPainel",
+      "projectId": "98NeyI8J78e4Fgu8",
+      "project": {
+        "updatedAt": "2026-12-03T10:04:40.208Z",
+        "createdAt": "2026-12-03T10:04:30.432Z",
+        "id": "98NeyI8J78e4Fgu8",
+        "name": "FIAP Lab <admin@admin.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "e8b34e4b-a5fb-427e-a928-5636acee4160"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": null,
+    "description": null
+  }
+}

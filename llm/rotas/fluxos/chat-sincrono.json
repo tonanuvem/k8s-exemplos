@@ -1,6 +1,6 @@
 {
-  "updatedAt": "2026-11-29T21:25:19.084Z",
-  "createdAt": "2026-11-29T21:25:19.084Z",
+  "updatedAt": "2026-12-03T19:08:32.575Z",
+  "createdAt": "2026-12-03T19:08:32.575Z",
   "id": "rotaChatSincrono",
   "name": "chat-sincrono",
   "description": null,
@@ -14,7 +14,7 @@
         "responseMode": "responseNode",
         "options": {}
       },
-      "id": "entrada",
+      "id": "n-entrada",
       "name": "Entrada",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
@@ -23,6 +23,31 @@
         0
       ],
       "webhookId": "rota-sincrona-chat"
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "t0",
+              "name": "t0_ms",
+              "type": "number",
+              "value": "={{ Date.now() }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "n-inicio",
+      "name": "Inicio",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        200,
+        0
+      ]
     },
     {
       "parameters": {
@@ -40,26 +65,88 @@
           }
         }
       },
-      "id": "chamar-rapido",
+      "id": "n-chamar-rapido",
       "name": "Chamar rapido",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        220,
+        400,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "numberInputs": 2
+      },
+      "id": "n-juntar",
+      "name": "Juntar",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        600,
         0
       ]
     },
     {
       "parameters": {
-        "respondWith": "allIncomingItems",
+        "language": "python",
+        "pythonCode": "# O sandbox do Python nao tem hasattr nem getattr: todo acesso vai em\n# try/except. E os itens de _items sao dict simples, entao e item[\"json\"].\ndef g(d, k, padrao=None):\n    try:\n        v = d[k]\n    except Exception:\n        return padrao\n    if v is None:\n        return padrao\n    return v\n\n\ndef corpo(item):\n    try:\n        return item[\"json\"]\n    except Exception:\n        return {}\n\nimport time, datetime\n\nctx = corpo(_items[0]) if len(_items) > 0 else {}\nr = corpo(_items[1]) if len(_items) > 1 else {}\n\nt0 = g(ctx, \"t0_ms\", 0)\nrelogio = round((time.time() * 1000.0 - t0) / 1000.0, 2) if t0 else None\n\npergunta = g(g(ctx, \"body\", {}), \"pergunta\", \"\")\nresposta = g(r, \"resposta\", \"\")\n\n# erro em classe FECHADA, e o detalhe separado: erro de cardinalidade alta\n# (mensagem inteira do motor) nao agrupa em painel nenhum.\nerro = None\ndetalhe = \"\"\nif not resposta:\n    erro = \"sem_resposta\"\n    detalhe = str(g(r, \"error\", g(r, \"message\", \"\")))[:200]\n\nagora = datetime.datetime.now()\nident = \"chat-\" + agora.strftime(\"%Y%m%dT%H%M%S\")\n\nreturn [{\"json\": {\n    \"fase\": \"producao\",\n    \"pergunta_id\": ident,\n    \"rota\": \"sincrona\",\n    \"anexo\": None,\n    \"motor\": \"rapido\",\n    \"modelo\": g(r, \"modelo\", \"qwen3-1.7b\"),\n    \"topologia\": \"replicas, 1 por no\",\n    \"pergunta\": pergunta,\n    \"resposta\": resposta,\n    \"raciocinio\": g(r, \"raciocinio\", \"\"),\n    \"prompt_tokens\": g(r, \"prompt_tokens\"),\n    \"completion_tokens\": g(r, \"completion_tokens\"),\n    \"cached_tokens\": g(r, \"cached_tokens\"),\n    \"ttft_s\": g(r, \"ttft_s\"),\n    \"ttfa_s\": g(r, \"ttfa_s\"),\n    \"tps\": g(r, \"tps\"),\n    \"tokens\": g(r, \"tokens\"),\n    # Guarda, nao indicador: tem de ser 0. Se nao for, o /no_think falhou e\n    # aquela linha mediu raciocinio invisivel em vez de prefill.\n    \"tokens_raciocinio\": g(r, \"tokens_raciocinio\", 0),\n    \"relogio_s\": relogio,\n    \"iniciado_em\": agora.isoformat(),\n    \"erro\": erro,\n    \"erro_detalhe\": detalhe,\n    \"_arquivo\": \"/models/rotas/resultados/sincrona/\" + ident + \"-rapido.json\",\n}}]\n"
+      },
+      "id": "n-montar-resultado",
+      "name": "Montar resultado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "toJson",
+        "mode": "each",
+        "options": {
+          "format": true,
+          "fileName": "resultado.json"
+        }
+      },
+      "id": "n-gravar-para-arquivo",
+      "name": "Gravar para arquivo",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1000,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Montar resultado').first().json._arquivo }}",
+        "dataPropertyName": "data",
         "options": {}
       },
-      "id": "responder",
+      "id": "n-gravar",
+      "name": "Gravar",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ resposta: $('Montar resultado').first().json.resposta, ttft_s: $('Montar resultado').first().json.ttft_s, relogio_s: $('Montar resultado').first().json.relogio_s }) }}",
+        "options": {}
+      },
+      "id": "n-responder",
       "name": "Responder",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        440,
+        1400,
         0
       ]
     }
@@ -69,7 +156,23 @@
       "main": [
         [
           {
+            "node": "Inicio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inicio": {
+      "main": [
+        [
+          {
             "node": "Chamar rapido",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Juntar",
             "type": "main",
             "index": 0
           }
@@ -77,6 +180,50 @@
       ]
     },
     "Chamar rapido": {
+      "main": [
+        [
+          {
+            "node": "Juntar",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Juntar": {
+      "main": [
+        [
+          {
+            "node": "Montar resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar resultado": {
+      "main": [
+        [
+          {
+            "node": "Gravar para arquivo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gravar para arquivo": {
+      "main": [
+        [
+          {
+            "node": "Gravar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gravar": {
       "main": [
         [
           {
@@ -92,34 +239,32 @@
     "executionOrder": "v1"
   },
   "staticData": null,
-  "meta": {
-    "nota": "ROTA SINCRONA. POST /webhook/chat {pergunta} -> responde na mesma requisicao, com as metricas do LangGraph. Tres nos, nenhum Code: a gravacao de medicao saiu daqui porque quem mede e o faseI/bateria.sh, em Python, no mesmo esquema de arquivo. Timeout de 60 s, 3x o pior caso medido. O campo 'id' e fixo de proposito: sem ele, cada import:workflow cria um fluxo novo em vez de atualizar o que ja existe."
-  },
+  "meta": null,
   "nodeGroups": [],
-  "pinData": null,
-  "versionId": "4377b143-1d8f-4376-a27c-1724c0978815",
-  "activeVersionId": "4377b143-1d8f-4376-a27c-1724c0978815",
-  "versionCounter": 2,
+  "pinData": {},
+  "versionId": "a7866dfc-542b-4dfb-a3b3-895a5af84816",
+  "activeVersionId": "a7866dfc-542b-4dfb-a3b3-895a5af84816",
+  "versionCounter": 6,
   "triggerCount": 1,
   "sourceWorkflowId": null,
   "tags": [],
   "shared": [
     {
-      "updatedAt": "2026-11-29T21:25:19.088Z",
-      "createdAt": "2026-11-29T21:25:19.088Z",
+      "updatedAt": "2026-12-03T19:08:32.589Z",
+      "createdAt": "2026-12-03T19:08:32.589Z",
       "role": "workflow:owner",
       "workflowId": "rotaChatSincrono",
-      "projectId": "XeSAsyZhxJaEGuTJ",
+      "projectId": "98NeyI8J78e4Fgu8",
       "project": {
-        "updatedAt": "2026-11-29T20:22:43.174Z",
-        "createdAt": "2026-11-29T20:22:37.225Z",
-        "id": "XeSAsyZhxJaEGuTJ",
+        "updatedAt": "2026-12-03T10:04:40.208Z",
+        "createdAt": "2026-12-03T10:04:30.432Z",
+        "id": "98NeyI8J78e4Fgu8",
         "name": "FIAP Lab <admin@admin.com>",
         "type": "personal",
         "icon": null,
         "description": null,
         "customTelemetryTags": [],
-        "creatorId": "82754e03-eb2c-42ab-9fed-4da66d62f6f4"
+        "creatorId": "e8b34e4b-a5fb-427e-a928-5636acee4160"
       }
     }
   ],

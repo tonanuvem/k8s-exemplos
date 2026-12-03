@@ -1,0 +1,409 @@
+{
+  "updatedAt": "2026-12-03T19:08:32.595Z",
+  "createdAt": "2026-12-03T19:08:32.595Z",
+  "id": "rotaComparar",
+  "name": "comparar",
+  "description": null,
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "comparar",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "n-entrada",
+      "name": "Entrada",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "rota-comparar"
+    },
+    {
+      "parameters": {
+        "language": "python",
+        "pythonCode": "# O sandbox do Python nao tem hasattr nem getattr: todo acesso vai em\n# try/except. E os itens de _items sao dict simples, entao e item[\"json\"].\ndef g(d, k, padrao=None):\n    try:\n        v = d[k]\n    except Exception:\n        return padrao\n    if v is None:\n        return padrao\n    return v\n\n\ndef corpo(item):\n    try:\n        return item[\"json\"]\n    except Exception:\n        return {}\n\n# Dois itens: o mesmo prompt por dois caminhos. A pergunta de demonstracao e\n# a do sin-05 / rag-01 -- sem busca o 1.7B inventa \"14 dias\" e o gpt-oss-120b\n# inventa \"30 dias corridos\"; com busca o 1.7B responde 21 dias, que e o que\n# o corpus diz.\nc = corpo(_items[0]) if len(_items) > 0 else {}\ncorpo_web = g(c, \"body\", {})\nperg = g(corpo_web, \"pergunta\", \"\")\nif not perg:\n    perg = g(c, \"pergunta\", \"qual e o prazo de devolucao da Loja Aurora?\")\n\nprompt = perg + \"\\n\\nResponda em uma frase. /no_think\"\n\n# \"motor_api\" e o que vai no CORPO do pedido; \"motor\" e o que vai no\n# REGISTRO. Sao diferentes porque o langgraph-rag nao escolhe motor -- o\n# corpo dele leva motor vazio --, mas gravar motor vazio tira a linha do RAG\n# da grade do painel, que exige pergunta E motor. Medido: a grade saiu com 6\n# linhas para 7 resultados, e a que faltava era justamente a do RAG.\nreturn [\n    {\"json\": {\"caminho\": \"direto\", \"pergunta\": perg, \"prompt\": prompt,\n              \"url\": \"http://langgraph:8000/run\",\n              \"motor_api\": \"rapido\", \"motor\": \"rapido\",\n              \"modelo\": \"qwen3-1.7b\", \"topologia\": \"replicas, 1 por no\"}},\n    {\"json\": {\"caminho\": \"rag\", \"pergunta\": perg, \"prompt\": prompt,\n              \"url\": \"http://langgraph-rag:8000/run\",\n              \"motor_api\": \"\", \"motor\": \"rag\",\n              \"modelo\": \"qwen3-1.7b + RAG\", \"topologia\": \"1.7B + embedder\"}},\n]\n"
+      },
+      "id": "n-dois-caminhos",
+      "name": "Dois caminhos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "n-um-por-vez",
+      "name": "Um por vez",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        400,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "t0",
+              "name": "t0_ms",
+              "type": "number",
+              "value": "={{ Date.now() }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "n-marcar-t0",
+      "name": "Marcar t0",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        600,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ prompt: $json.prompt, motor: $json.motor_api }) }}",
+        "options": {
+          "timeout": 600000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "n-chamar",
+      "name": "Chamar",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        800,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "numberInputs": 2
+      },
+      "id": "n-juntar-item",
+      "name": "Juntar item",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        1000,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "language": "python",
+        "pythonCode": "# O sandbox do Python nao tem hasattr nem getattr: todo acesso vai em\n# try/except. E os itens de _items sao dict simples, entao e item[\"json\"].\ndef g(d, k, padrao=None):\n    try:\n        v = d[k]\n    except Exception:\n        return padrao\n    if v is None:\n        return padrao\n    return v\n\n\ndef corpo(item):\n    try:\n        return item[\"json\"]\n    except Exception:\n        return {}\n\nimport time, datetime\n\nctx = corpo(_items[0]) if len(_items) > 0 else {}\nr = corpo(_items[1]) if len(_items) > 1 else {}\n\nt0 = g(ctx, \"t0_ms\", 0)\nrelogio = round((time.time() * 1000.0 - t0) / 1000.0, 2) if t0 else None\n\nresposta = g(r, \"resposta\", \"\")\nerro = None\ndetalhe = \"\"\nif not resposta:\n    erro = \"sem_resposta\"\n    detalhe = str(g(r, \"error\", g(r, \"message\", \"\")))[:200]\n\ncaminho = g(ctx, \"caminho\", \"?\")\nagora = datetime.datetime.now()\nident = \"comparar-\" + agora.strftime(\"%Y%m%dT%H%M%S\") + \"-\" + caminho\n\nreturn [{\"json\": {\n    \"fase\": \"R\",\n    \"pergunta_id\": ident,\n    \"caminho\": caminho,\n    \"rota\": \"sincrona\",\n    \"anexo\": None,\n    \"motor\": g(ctx, \"motor\", \"\"),\n    \"modelo\": g(r, \"modelo\", g(ctx, \"modelo\", \"\")),\n    \"topologia\": g(ctx, \"topologia\", \"\"),\n    \"pergunta\": g(ctx, \"pergunta\", \"\"),\n    \"resposta\": resposta,\n    \"raciocinio\": g(r, \"raciocinio\", \"\"),\n    \"prompt_tokens\": g(r, \"prompt_tokens\"),\n    \"completion_tokens\": g(r, \"completion_tokens\"),\n    \"cached_tokens\": g(r, \"cached_tokens\"),\n    \"ttft_s\": g(r, \"ttft_s\"),\n    \"tps\": g(r, \"tps\"),\n    \"tokens\": g(r, \"tokens\"),\n    \"tokens_raciocinio\": g(r, \"tokens_raciocinio\", 0),\n    \"relogio_s\": relogio,\n    \"iniciado_em\": agora.isoformat(),\n    \"erro\": erro,\n    \"erro_detalhe\": detalhe,\n    \"_arquivo\": \"/models/rotas/resultados/comparar/\" + ident + \".json\",\n}}]\n"
+      },
+      "id": "n-montar-resultado",
+      "name": "Montar resultado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "toJson",
+        "mode": "each",
+        "options": {
+          "format": true,
+          "fileName": "resultado.json"
+        }
+      },
+      "id": "n-gravar-para-arquivo",
+      "name": "Gravar para arquivo",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1400,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Montar resultado').first().json._arquivo }}",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "n-gravar",
+      "name": "Gravar",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1600,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "/models/rotas/resultados/comparar/*.json",
+        "options": {}
+      },
+      "id": "n-reler-comparacao",
+      "name": "Reler comparacao",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        600,
+        -150
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "fromJson",
+        "destinationKey": "conteudo",
+        "options": {}
+      },
+      "id": "n-extrair-comparacao",
+      "name": "Extrair comparacao",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        800,
+        -150
+      ]
+    },
+    {
+      "parameters": {
+        "language": "python",
+        "pythonCode": "# O sandbox do Python nao tem hasattr nem getattr: todo acesso vai em\n# try/except. E os itens de _items sao dict simples, entao e item[\"json\"].\ndef g(d, k, padrao=None):\n    try:\n        v = d[k]\n    except Exception:\n        return padrao\n    if v is None:\n        return padrao\n    return v\n\n\ndef corpo(item):\n    try:\n        return item[\"json\"]\n    except Exception:\n        return {}\n\n# A tabela de duas colunas, para ler no canvas e devolver pelo webhook.\n# Nao julga qual esta certa: quem tem gabarito e o avaliar.py. Aqui so se\n# poe as duas respostas lado a lado, que e o que torna a diferenca obvia.\n#\n# Le do DISCO: com a gravacao em serie antes do retorno ao laco, o que o laco\n# acumula sao itens de ARQUIVO. Pega o registro MAIS RECENTE de cada caminho,\n# que e o desta chamada -- o fluxo e serial de proposito (batch = 1, para os\n# dois caminhos nao competirem por CPU), entao nao ha duas comparacoes em voo.\ndireto = {}\nrag = {}\nfor i in _items:\n    c = corpo(i)\n    c = g(c, \"conteudo\", c)\n    try:\n        c = c[0]\n    except Exception:\n        pass\n    cam = g(c, \"caminho\")\n    quando = str(g(c, \"iniciado_em\", \"\"))\n    if cam == \"direto\":\n        if not direto or quando > str(g(direto, \"iniciado_em\", \"\")):\n            direto = c\n    elif cam == \"rag\":\n        if not rag or quando > str(g(rag, \"iniciado_em\", \"\")):\n            rag = c\n\ndef resumo(d):\n    return {\n        \"resposta\": g(d, \"resposta\", \"\"),\n        \"modelo\": g(d, \"modelo\", \"\"),\n        \"relogio_s\": g(d, \"relogio_s\"),\n        \"ttft_s\": g(d, \"ttft_s\"),\n        \"prompt_tokens\": g(d, \"prompt_tokens\"),\n        \"erro\": g(d, \"erro\"),\n    }\n\nperg = g(direto, \"pergunta\", g(rag, \"pergunta\", \"\"))\nlinhas = [\n    \"PERGUNTA: \" + perg,\n    \"\",\n    \"SEM BUSCA (\" + str(g(direto, \"modelo\", \"?\")) + \"):\",\n    \"  \" + str(g(direto, \"resposta\", \"(sem resposta)\")),\n    \"\",\n    \"COM BUSCA (\" + str(g(rag, \"modelo\", \"?\")) + \"):\",\n    \"  \" + str(g(rag, \"resposta\", \"(sem resposta)\")),\n]\n\nreturn [{\"json\": {\n    \"pergunta\": perg,\n    \"sem_busca\": resumo(direto),\n    \"com_busca\": resumo(rag),\n    \"tabela\": \"\\n\".join(linhas),\n}}]\n"
+      },
+      "id": "n-mostrar",
+      "name": "Mostrar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        -150
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "allIncomingItems",
+        "options": {}
+      },
+      "id": "n-responder",
+      "name": "Responder",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        -150
+      ]
+    }
+  ],
+  "connections": {
+    "Entrada": {
+      "main": [
+        [
+          {
+            "node": "Dois caminhos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dois caminhos": {
+      "main": [
+        [
+          {
+            "node": "Um por vez",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Um por vez": {
+      "main": [
+        [
+          {
+            "node": "Reler comparacao",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Marcar t0",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reler comparacao": {
+      "main": [
+        [
+          {
+            "node": "Extrair comparacao",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrair comparacao": {
+      "main": [
+        [
+          {
+            "node": "Mostrar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marcar t0": {
+      "main": [
+        [
+          {
+            "node": "Chamar",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Juntar item",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chamar": {
+      "main": [
+        [
+          {
+            "node": "Juntar item",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Juntar item": {
+      "main": [
+        [
+          {
+            "node": "Montar resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar resultado": {
+      "main": [
+        [
+          {
+            "node": "Gravar para arquivo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gravar para arquivo": {
+      "main": [
+        [
+          {
+            "node": "Gravar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gravar": {
+      "main": [
+        [
+          {
+            "node": "Um por vez",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mostrar": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": null,
+  "nodeGroups": [],
+  "pinData": {},
+  "versionId": "61fcd50d-f6a7-4213-9086-908ba7981303",
+  "activeVersionId": "61fcd50d-f6a7-4213-9086-908ba7981303",
+  "versionCounter": 7,
+  "triggerCount": 1,
+  "sourceWorkflowId": null,
+  "tags": [],
+  "shared": [
+    {
+      "updatedAt": "2026-12-03T19:08:32.616Z",
+      "createdAt": "2026-12-03T19:08:32.616Z",
+      "role": "workflow:owner",
+      "workflowId": "rotaComparar",
+      "projectId": "98NeyI8J78e4Fgu8",
+      "project": {
+        "updatedAt": "2026-12-03T10:04:40.208Z",
+        "createdAt": "2026-12-03T10:04:30.432Z",
+        "id": "98NeyI8J78e4Fgu8",
+        "name": "FIAP Lab <admin@admin.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "e8b34e4b-a5fb-427e-a928-5636acee4160"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": null,
+    "description": null
+  }
+}

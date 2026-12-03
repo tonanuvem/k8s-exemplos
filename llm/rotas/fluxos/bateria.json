@@ -1,0 +1,545 @@
+{
+  "updatedAt": "2026-12-03T19:08:32.530Z",
+  "createdAt": "2026-12-03T19:08:32.530Z",
+  "id": "rotaBateria",
+  "name": "bateria",
+  "description": null,
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "n-disparar",
+      "name": "Disparar",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "bateria",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "n-disparar-por-webhook",
+      "name": "Disparar por webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        80
+      ],
+      "webhookId": "rota-bateria"
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "/models/rotas/bateria/bateria.json",
+        "options": {}
+      },
+      "id": "n-ler-bateria",
+      "name": "Ler bateria",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        200,
+        -100
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "fromJson",
+        "destinationKey": "conteudo",
+        "options": {}
+      },
+      "id": "n-extrair-bateria",
+      "name": "Extrair bateria",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        400,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "language": "python",
+        "pythonCode": "# O sandbox do Python nao tem hasattr nem getattr: todo acesso vai em\n# try/except. E os itens de _items sao dict simples, entao e item[\"json\"].\ndef g(d, k, padrao=None):\n    try:\n        v = d[k]\n    except Exception:\n        return padrao\n    if v is None:\n        return padrao\n    return v\n\n\ndef corpo(item):\n    try:\n        return item[\"json\"]\n    except Exception:\n        return {}\n\n# Um item por (pergunta, motor), na ordem que o --montar ja definiu:\n# AGRUPADA por anexo. A ordem e objeto de medicao (Fase J), nao detalhe -- com\n# 1 replica ela nao muda a vazao, com 2 muda 28%. Nao reordenar aqui.\n#\n# O arquivo_saida do --montar aponta para o home do master, onde o n8n NAO\n# pode gravar: os nos de arquivo so enxergam /models/rotas. Reescrito aqui.\nit = corpo(_items[0]) if len(_items) > 0 else {}\nd = g(it, \"conteudo\", {})\ntry:\n    d = d[0]\nexcept Exception:\n    pass\n\nsaida = []\nfor i in g(d, \"itens\", []):\n    pid = g(i, \"pergunta_id\", \"\")\n    motor = g(i, \"motor\", \"\")\n    if not pid or not motor:\n        continue\n    nome = pid + \"-\" + motor + \".json\"\n    saida.append({\"json\": {\n        \"pergunta_id\": pid,\n        \"rota\": g(i, \"rota\", \"\"),\n        \"anexo\": g(i, \"anexo\"),\n        \"motor\": motor,\n        \"modelo\": g(i, \"modelo\", \"\"),\n        \"topologia\": g(i, \"topologia\", \"\"),\n        \"prompt\": g(i, \"prompt\", \"\"),\n        \"fewshot\": g(i, \"fewshot\", False),\n        \"_nome\": nome,\n        \"_arquivo\": \"/models/rotas/resultados/bateria/\" + nome,\n    }})\nreturn saida\n"
+      },
+      "id": "n-expandir",
+      "name": "Expandir",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        600,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "/models/rotas/resultados/bateria/*.json",
+        "options": {}
+      },
+      "id": "n-listar-feitos",
+      "name": "Listar feitos",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        400,
+        100
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "numberInputs": 2
+      },
+      "id": "n-juntar-listas",
+      "name": "Juntar listas",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        800,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "language": "python",
+        "pythonCode": "# O sandbox do Python nao tem hasattr nem getattr: todo acesso vai em\n# try/except. E os itens de _items sao dict simples, entao e item[\"json\"].\ndef g(d, k, padrao=None):\n    try:\n        v = d[k]\n    except Exception:\n        return padrao\n    if v is None:\n        return padrao\n    return v\n\n\ndef corpo(item):\n    try:\n        return item[\"json\"]\n    except Exception:\n        return {}\n\n# RETOMAVEL: pula pergunta cujo arquivo de saida ja existe. Nao e luxo -- o\n# lab expira sozinho e ja custou uma bateria pela metade, e um braco da Fase J.\n#\n# _items chega com DOIS grupos por causa do Merge: os itens de trabalho\n# (vindos do Expandir, tem \"pergunta_id\") e os arquivos ja gravados (vindos do\n# Listar feitos, tem \"fileName\"). Classificado por CHAVE e nao por posicao: o\n# Merge pode entregar zero itens de um lado, e ai a posicao mentiria.\nfeitos = {}\ntrabalho = []\nfor i in _items:\n    c = corpo(i)\n    if g(c, \"pergunta_id\"):\n        trabalho.append(c)\n        continue\n    nome = str(g(c, \"fileName\", \"\"))\n    if nome:\n        pedacos = nome.replace(\"\\\\\", \"/\").split(\"/\")\n        feitos[pedacos[len(pedacos) - 1]] = True\n\npendentes = []\nfor t in trabalho:\n    if g(t, \"_nome\", \"\") in feitos:\n        continue\n    pendentes.append({\"json\": t})\nreturn pendentes\n"
+      },
+      "id": "n-filtrar-pendentes",
+      "name": "Filtrar pendentes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "n-uma-por-vez",
+      "name": "Uma por vez",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "t0",
+              "name": "t0_ms",
+              "type": "number",
+              "value": "={{ Date.now() }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "n-marcar-t0",
+      "name": "Marcar t0",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1400,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://langgraph:8000/run",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ prompt: $json.prompt, motor: $json.motor }) }}",
+        "options": {
+          "timeout": 1800000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "n-chamar-motor",
+      "name": "Chamar motor",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1600,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "numberInputs": 2
+      },
+      "id": "n-juntar-item",
+      "name": "Juntar item",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        1800,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "language": "python",
+        "pythonCode": "# O sandbox do Python nao tem hasattr nem getattr: todo acesso vai em\n# try/except. E os itens de _items sao dict simples, entao e item[\"json\"].\ndef g(d, k, padrao=None):\n    try:\n        v = d[k]\n    except Exception:\n        return padrao\n    if v is None:\n        return padrao\n    return v\n\n\ndef corpo(item):\n    try:\n        return item[\"json\"]\n    except Exception:\n        return {}\n\nimport time, datetime\n\n# _items[0] = o item de trabalho com o t0 cravado; _items[1] = a resposta do\n# motor. O Merge existe porque o Code em Python nao alcanca no anterior.\nctx = corpo(_items[0]) if len(_items) > 0 else {}\nr = corpo(_items[1]) if len(_items) > 1 else {}\n\nt0 = g(ctx, \"t0_ms\", 0)\nrelogio = round((time.time() * 1000.0 - t0) / 1000.0, 2) if t0 else None\n\nresposta = g(r, \"resposta\", \"\")\nerro = None\ndetalhe = \"\"\nif not resposta:\n    erro = \"sem_resposta\"\n    detalhe = str(g(r, \"error\", g(r, \"message\", \"\")))[:200]\n\npid = g(ctx, \"pergunta_id\", \"sem-id\")\nmotor = g(ctx, \"motor\", \"\")\n\nreturn [{\"json\": {\n    \"fase\": \"K\",\n    \"pergunta_id\": pid,\n    \"rota\": g(ctx, \"rota\", \"\"),\n    \"anexo\": g(ctx, \"anexo\"),\n    \"motor\": motor,\n    # O modelo vem da RESPOSTA, nao do item: o LangGraph devolve qual motor de\n    # fato respondeu. Confiar no item gravaria o nome errado sem nenhum aviso\n    # se o motor pedido no corpo nao existisse no mapa.\n    \"modelo\": g(r, \"modelo\", g(ctx, \"modelo\", \"\")),\n    \"topologia\": g(ctx, \"topologia\", \"\"),\n    \"prompt_enviado_tokens\": g(r, \"prompt_tokens\"),\n    \"resposta\": resposta,\n    \"raciocinio\": g(r, \"raciocinio\", \"\"),\n    \"prompt_tokens\": g(r, \"prompt_tokens\"),\n    \"completion_tokens\": g(r, \"completion_tokens\"),\n    \"cached_tokens\": g(r, \"cached_tokens\"),\n    \"ttft_s\": g(r, \"ttft_s\"),\n    \"ttfa_s\": g(r, \"ttfa_s\"),\n    \"tps\": g(r, \"tps\"),\n    \"tokens\": g(r, \"tokens\"),\n    \"tokens_raciocinio\": g(r, \"tokens_raciocinio\", 0),\n    \"relogio_s\": relogio,\n    \"iniciado_em\": datetime.datetime.now().isoformat(),\n    \"fewshot\": g(ctx, \"fewshot\", False),\n    \"erro\": erro,\n    \"erro_detalhe\": detalhe,\n    \"_arquivo\": g(ctx, \"_arquivo\", \"\"),\n}}]\n"
+      },
+      "id": "n-montar-resultado",
+      "name": "Montar resultado",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2000,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "toJson",
+        "mode": "each",
+        "options": {
+          "format": true,
+          "fileName": "resultado.json"
+        }
+      },
+      "id": "n-gravar-para-arquivo",
+      "name": "Gravar para arquivo",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        2200,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $('Montar resultado').first().json._arquivo }}",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "n-gravar",
+      "name": "Gravar",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        2400,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "/models/rotas/resultados/bateria/*.json",
+        "options": {}
+      },
+      "id": "n-reler-resultados",
+      "name": "Reler resultados",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1400,
+        -150
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "fromJson",
+        "destinationKey": "conteudo",
+        "options": {}
+      },
+      "id": "n-extrair-resumo",
+      "name": "Extrair resumo",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        1600,
+        -150
+      ]
+    },
+    {
+      "parameters": {
+        "language": "python",
+        "pythonCode": "# O sandbox do Python nao tem hasattr nem getattr: todo acesso vai em\n# try/except. E os itens de _items sao dict simples, entao e item[\"json\"].\ndef g(d, k, padrao=None):\n    try:\n        v = d[k]\n    except Exception:\n        return padrao\n    if v is None:\n        return padrao\n    return v\n\n\ndef corpo(item):\n    try:\n        return item[\"json\"]\n    except Exception:\n        return {}\n\n# Respondidas, falhas por CLASSE e relogio acumulado, para ler no canvas.\n# Nao calcula indicador de qualidade: isso e do avaliar.py.\n#\n# Le do DISCO, e nao do que o laco acumulou: com a gravacao em serie antes do\n# retorno ao laco (ver o gravar() em comum.py), o que volta para o laco sao\n# itens de ARQUIVO, nao os JSON do resultado. Ler do disco tem a vantagem de\n# contar tambem o que corridas anteriores ja deixaram pronto, que e o numero\n# certo para uma bateria retomavel.\nn = 0\nrelogio = 0.0\nerros = {}\npor_motor = {}\nfor i in _items:\n    c = corpo(i)\n    # O extractFromFile poe o conteudo parseado em \"conteudo\", e para um\n    # arquivo de um objeto so ele pode vir embrulhado em lista.\n    c = g(c, \"conteudo\", c)\n    try:\n        c = c[0]\n    except Exception:\n        pass\n    if not g(c, \"pergunta_id\"):\n        continue\n    n = n + 1\n    # Sem float(): o sandbox tira builtins e so os que o codigo ja em\n    # producao usa estao provados (str, len, sorted, round, int). O relogio_s\n    # ja vem numero do round() do no anterior.\n    relogio = relogio + (g(c, \"relogio_s\", 0) or 0)\n    e = g(c, \"erro\")\n    if e:\n        erros[e] = g(erros, e, 0) + 1\n    m = g(c, \"motor\", \"?\")\n    por_motor[m] = g(por_motor, m, 0) + 1\n\n# Sem sum(): mesma razao.\nn_erros = 0\nfor k in erros:\n    n_erros = n_erros + erros[k]\n\nreturn [{\"json\": {\n    \"respondidas\": n,\n    \"com_erro\": n_erros,\n    \"erros_por_classe\": erros,\n    \"itens_por_motor\": por_motor,\n    \"relogio_total_s\": round(relogio, 1),\n    \"relogio_medio_s\": round(relogio / n, 1) if n else None,\n    \"onde\": \"/models/rotas/resultados/bateria/\",\n    \"proximo_passo\": \"python3 faseI/avaliar.py --resultados <pasta> -- o fluxo grava, o avaliar.py calcula\",\n}}]\n"
+      },
+      "id": "n-resumo",
+      "name": "Resumo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        -150
+      ]
+    }
+  ],
+  "connections": {
+    "Disparar": {
+      "main": [
+        [
+          {
+            "node": "Ler bateria",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Listar feitos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Disparar por webhook": {
+      "main": [
+        [
+          {
+            "node": "Ler bateria",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Listar feitos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler bateria": {
+      "main": [
+        [
+          {
+            "node": "Extrair bateria",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrair bateria": {
+      "main": [
+        [
+          {
+            "node": "Expandir",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expandir": {
+      "main": [
+        [
+          {
+            "node": "Juntar listas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Listar feitos": {
+      "main": [
+        [
+          {
+            "node": "Juntar listas",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Juntar listas": {
+      "main": [
+        [
+          {
+            "node": "Filtrar pendentes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtrar pendentes": {
+      "main": [
+        [
+          {
+            "node": "Uma por vez",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Uma por vez": {
+      "main": [
+        [
+          {
+            "node": "Reler resultados",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Marcar t0",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reler resultados": {
+      "main": [
+        [
+          {
+            "node": "Extrair resumo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrair resumo": {
+      "main": [
+        [
+          {
+            "node": "Resumo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marcar t0": {
+      "main": [
+        [
+          {
+            "node": "Chamar motor",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Juntar item",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chamar motor": {
+      "main": [
+        [
+          {
+            "node": "Juntar item",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Juntar item": {
+      "main": [
+        [
+          {
+            "node": "Montar resultado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar resultado": {
+      "main": [
+        [
+          {
+            "node": "Gravar para arquivo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gravar para arquivo": {
+      "main": [
+        [
+          {
+            "node": "Gravar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gravar": {
+      "main": [
+        [
+          {
+            "node": "Uma por vez",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": null,
+  "nodeGroups": [],
+  "pinData": {},
+  "versionId": "d503ffb9-0f71-457d-943b-69787b204f66",
+  "activeVersionId": "d503ffb9-0f71-457d-943b-69787b204f66",
+  "versionCounter": 5,
+  "triggerCount": 1,
+  "sourceWorkflowId": null,
+  "tags": [],
+  "shared": [
+    {
+      "updatedAt": "2026-12-03T19:08:32.568Z",
+      "createdAt": "2026-12-03T19:08:32.568Z",
+      "role": "workflow:owner",
+      "workflowId": "rotaBateria",
+      "projectId": "98NeyI8J78e4Fgu8",
+      "project": {
+        "updatedAt": "2026-12-03T10:04:40.208Z",
+        "createdAt": "2026-12-03T10:04:30.432Z",
+        "id": "98NeyI8J78e4Fgu8",
+        "name": "FIAP Lab <admin@admin.com>",
+        "type": "personal",
+        "icon": null,
+        "description": null,
+        "customTelemetryTags": [],
+        "creatorId": "e8b34e4b-a5fb-427e-a928-5636acee4160"
+      }
+    }
+  ],
+  "versionMetadata": {
+    "name": null,
+    "description": null
+  }
+}

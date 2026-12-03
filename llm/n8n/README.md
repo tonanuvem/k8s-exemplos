@@ -71,15 +71,33 @@ os tamanhos são ~250 e ~2.600 caracteres, e o limiar de 200 está no lugar cert
 ## Onde as coisas ficam no disco
 
 ```
-/models/n8n/bateria/     perguntas.json e os anexos, copiados do repositorio
-/models/n8n/fila/        tarefas pendentes da rota assincrona: <id>.json
-/models/n8n/resultados/  <fase>/<pergunta_id>-<motor>.json
+/models/rotas/bateria/      bateria.json, a saida de "bateria.sh --montar"
+/models/rotas/fila/         tarefas pendentes da rota assincrona: <id>.json
+/models/rotas/resultados/
+    assincrona/             o que o triagem-consumidor grava
+    sincrona/               o que o chat-sincrono grava
+    bateria/                <pergunta_id>-<motor>.json
+    comparar/               <id>-<caminho>.json
 ```
 
-Tudo **dentro de `/models/n8n`**, e isso não é gosto: o `initContainer` do
-[`fase2/30-n8n.yaml`](../fase2/30-n8n.yaml) faz `chown 1000:1000` só em
-`/models/n8n`, e o resto de `/models` é de `root`. O n8n roda como uid 1000 e
-**falharia ao gravar em `/models/resultados`**.
+Tudo **dentro de `/models/rotas`**, e isso não é gosto: é a árvore que
+`N8N_RESTRICT_FILE_ACCESS_TO` libera. **`/models/n8n` fica de fora de
+propósito** — é a pasta de estado do próprio n8n (`N8N_USER_FOLDER`), onde
+moram o SQLite e as credenciais, e os fluxos não têm o que fazer lá. O
+`initContainer` do [`fase2/30-n8n.yaml`](../fase2/30-n8n.yaml) faz
+`chown 1000:1000` nas duas, porque o n8n roda como uid 1000 e `/models` é de
+`root`.
+
+> **Esta seção dizia `/models/n8n/...` e estava errada** — e o
+> `bateria.sh --montar` imprimia a mesma dica errada. Quem seguisse qualquer
+> uma das duas tomaria `Access to the file is not allowed`, porque é
+> exatamente a pasta que a restrição exclui. Corrigido em 03/12, junto com a
+> construção dos fluxos 4 a 6.
+
+E **cada subpasta de `resultados/` tem de existir antes**: o nó Read/Write
+Files grava com o caminho pronto e **não cria diretório pai**. Faltavam
+`sincrona`, `bateria` e `comparar` no `initContainer` — três dos quatro
+fluxos gravariam em pasta inexistente.
 
 **Um arquivo por resposta, não um `jsonl` em append**, por duas razões: o nó
 Read/Write Files from Disk **sobrescreve**, não anexa; e com um arquivo por
@@ -146,7 +164,7 @@ o erro que fez a Fase 2 medir 36 s onde o prefill real era 1,06 s.
 | nó | tipo | o que faz |
 | :--- | :--- | :--- |
 | `Entrada` | Webhook `POST /triagem` | recebe `{texto}` ou o anexo |
-| `Enfileirar` | Code + Read/Write Files | grava `/models/n8n/fila/<id>.json` com `enfileirado_em` |
+| `Enfileirar` | Code + Read/Write Files | grava `/models/rotas/fila/<id>.json` com `enfileirado_em` |
 | `Responder 202` | Respond to Webhook | `{id, posicao_na_fila}` — **a posição é o requisito que a Fase L previu**: quem espera sem saber que está numa fila conclui que o sistema travou |
 
 ### 3. `triagem-consumidor` — o que esvazia a fila
@@ -159,96 +177,171 @@ o erro que fez a Fase 2 medir 36 s onde o prefill real era 1,06 s.
 | `Gravar resultado` | Read/Write Files from Disk | o JSON, com `enfileirado_em` preservado para o lead time |
 | `Remover da fila` | Code | só depois de gravar: se o motor morrer, a tarefa fica pendente e é retomada — é a previsão de resiliência da Fase N |
 
-### 4. `bateria` — o que mede  ·  **a construir**
+### 4. `bateria` — o que mede  ·  **construído e medido em 03/12**
 
-> **Estado em 02/12:** especificado, nunca construído. As sete baterias de
-> 30/11 rodaram por `bateria.sh`, por ssh no master — **o n8n não conduziu
-> nenhuma medição**. Este é o fluxo que fecha esse buraco.
-
-| nó | tipo | o que faz |
-| :--- | :--- | :--- |
-| `Disparar` | Manual / Schedule Trigger | manual no desenvolvimento, agendado para a bateria |
-| `Ler perguntas` | Read/Write Files from Disk | `perguntas.json` de `/models/n8n/bateria/` |
-| `Expandir` | Code (Python) | produto perguntas × motores, **agrupado por anexo** (Fase J: agrupar é relógio de graça, e a comparação com a embaralhada é o experimento) |
-| `Já respondida?` | Code + If | pula se o arquivo de saída existe — a bateria tem de ser **retomável**, porque o lab expira sozinho e já custou uma bateria pela metade |
-| `Uma por vez` | Loop Over Items, **batch = 1** | serial de propósito: medir uma coisa por vez é a regra do projeto |
-| `Chamar motor` | HTTP Request | **`POST http://langgraph:8000/run`, corpo `{prompt, motor}`** |
-| `Gravar` | Read/Write Files from Disk | um arquivo por resposta |
-| `Resumo` | Code (Python) | respondidas, falhas e relógio acumulado, para o canvas |
-
-> **O que mudou neste fluxo em 02/12.** Antes o nó `Chamar motor` tinha de
-> montar a URL (`langgraph-{{ $json.motor }}`), porque cada motor tinha um
-> LangGraph próprio. Com o motor indo **no corpo do pedido**, a URL é uma só
-> e os seis motores passam a existir para o n8n — incluindo `4b`, `14b`,
-> `20b` e `teto`, que antes ele simplesmente não enxergava.
-
-**O que este fluxo NÃO deve fazer:** calcular indicador. Quem calcula é o
-`avaliar.py`. Duas implementações do mesmo cálculo, uma em Python e outra em
-Code node, divergem — é questão de tempo. O fluxo grava a resposta crua e o
-relógio; o resto é derivado.
-
-### 5. `comparar` — o contraste do RAG, lado a lado  ·  **a construir**
-
-O resultado mais forte do projeto: a **mesma pergunta** respondida errada sem
-busca e certa com busca. Hoje isso roda por script e some num terminal.
+Antes deste fluxo, **o n8n não havia conduzido nenhuma medição**: as sete
+baterias de 30/11 e as de 03/12 rodaram por `bateria.sh`, por ssh no master.
 
 | nó | tipo | o que faz |
 | :--- | :--- | :--- |
-| `Entrada` | Webhook `POST /comparar` ou Manual | recebe `{pergunta}` |
-| `Dois caminhos` | Code (Python) | emite **dois** itens: `{caminho: "direto", url: "http://langgraph:8000/run", motor: "rapido"}` e `{caminho: "rag", url: "http://langgraph-rag:8000/run"}` |
+| `Disparar` | Manual Trigger | para o canvas |
+| `Disparar por webhook` | Webhook `POST /bateria`, **Respond: Immediately** | o disparo operável: `n8n execute --id=` **não funciona** dentro do container (pitfall 10), e a bateria leva dezenas de minutos, que nenhum cliente HTTP espera |
+| `Ler bateria` | Read/Write Files | `bateria.json` de `/models/rotas/bateria/` — a saída de `bateria.sh --montar`, **não** o `perguntas.json` |
+| `Extrair bateria` | Extract from File | |
+| `Expandir` | Code (Python) | um item por (pergunta, motor), e **reescreve o caminho de saída**: o `--montar` aponta para o home do master, onde o n8n não pode gravar |
+| `Listar feitos` | Read/Write Files, `alwaysOutputData` | o que já existe |
+| `Juntar listas` | Merge | porque o Code em Python não alcança nó anterior |
+| `Filtrar pendentes` | Code (Python) | pula pergunta cujo arquivo já existe — **retomável**, que é o que salva a medição quando o lab expira no meio |
+| `Uma por vez` | Loop Over Items, **batch = 1** | serial de propósito |
+| `Marcar t0` | Set | crava o relógio **antes** da chamada; alimenta a chamada *e* o Merge |
+| `Chamar motor` | HTTP Request | `POST http://langgraph:8000/run`, corpo `{prompt, motor}`, `neverError`, timeout 30 min |
+| `Juntar item` | Merge | `_items[0]` = item com t0, `_items[1]` = resposta |
+| `Montar resultado` | Code (Python) | o JSON do esquema |
+| `Gravar para arquivo` + `Gravar` | convertToFile + Read/Write Files | **em série, antes de voltar ao laço** (pitfall 12) |
+| `Reler resultados` → `Extrair resumo` → `Resumo` | Read + Extract + Code | respondidas, falhas por classe, relógio |
+
+**Por que a entrada é o `bateria.json` e não o `perguntas.json`.** Montar o
+prompt — ler o anexo, concatenar, resolver o formato, pôr o `/no_think` no
+**fim** — é trabalho de script. Em nós de Code, o prompt exato que foi enviado
+ficaria escondido dentro do SQLite do n8n, e o prompt é a parte mais
+importante da medição.
+
+**O que este fluxo NÃO faz:** calcular indicador. Quem calcula é o
+`avaliar.py`. Duas implementações do mesmo cálculo divergem — é questão de
+tempo, e este projeto já produziu cinco defeitos de comparador recalculando à
+mão. O fluxo grava a resposta crua e o relógio.
+
+**Medido:** 2 itens (`sin-01`, `sin-02`) no `1.7B` em menos de 15 s, com
+`cached_tokens` 38 e 36 e relógio 0,75 s e 0,96 s. O `sin-01` respondeu "12"
+(certo) e o `sin-02` respondeu "30 minutos." para "quantos minutos tem uma
+hora e meia?" — **errado**, e consistente com o Q1 de 0,33 do `1.7B`. O fluxo
+registrou o erro de conteúdo como resposta normal, que é o correto: quem julga
+é o `avaliar.py`.
+
+### 5. `comparar` — o contraste do RAG, lado a lado  ·  **construído e medido em 03/12**
+
+| nó | tipo | o que faz |
+| :--- | :--- | :--- |
+| `Entrada` | Webhook `POST /comparar` | recebe `{pergunta}` |
+| `Dois caminhos` | Code (Python) | dois itens: `direto` e `rag` |
 | `Um por vez` | Loop Over Items, **batch = 1** | ver o aviso abaixo |
-| `Chamar` | HTTP Request | `POST {{ $json.url }}`, corpo `{prompt, motor}` |
-| `Juntar` | Merge (combine by position) | emparelha as duas respostas |
-| `Mostrar` | Code (Python) | monta a tabela de duas colunas para o canvas |
-| `Gravar` | Read/Write Files from Disk | um arquivo por caminho, no esquema de sempre |
+| `Marcar t0` → `Chamar` → `Juntar item` → `Montar resultado` | Set + HTTP + Merge + Code | igual à bateria |
+| `Gravar para arquivo` + `Gravar` | | em série, antes de voltar ao laço |
+| `Reler comparação` → `Extrair comparação` → `Mostrar` | Read + Extract + Code | a tabela de duas colunas |
+| `Responder` | Respond to Webhook | devolve a tabela |
 
 > **O `batch = 1` aqui não é estilo, é a medição.** Os dois caminhos batem no
 > **mesmo cluster**: disparados em paralelo, competem por CPU e os dois
 > relógios saem errados — e errados para mais, que é o jeito que não se
 > percebe. Em série, cada um mede o que mediria sozinho.
 
-A pergunta de demonstração é a do `sin-05` / `rag-01`: *"qual é o prazo de
-devolução da Loja Aurora?"*. Sem busca, o `1.7B` inventa "14 dias" e o
-`gpt-oss-120b` inventa "30 dias corridos com embalagem original"; com busca,
-o `1.7B` responde **21 dias**, que é o que o corpus diz.
+**`motor_api` e `motor` são campos diferentes de propósito.** O primeiro vai
+no corpo do pedido (vazio para o RAG, que não escolhe motor); o segundo vai no
+registro. Gravar motor vazio **tira a linha do RAG da grade do painel**, que
+exige pergunta E motor — medido: a grade saiu com 6 linhas para 7 resultados,
+e a que faltava era justamente a do RAG.
 
-### 6. `painel` — ler os resultados sem ssh  ·  **a construir**
+**Medido**, com a pergunta do `sin-05` / `rag-01`:
+
+```
+PERGUNTA: qual e o prazo de devolucao da Loja Aurora?
+
+SEM BUSCA (qwen3-1.7b):
+  O prazo de devolução da Loja Aurora é de 14 dias após a recepção do produto.
+
+COM BUSCA (qwen3-1.7b + RAG):
+  O prazo de devolução da Loja Aurora é de 21 dias corridos contados da data
+  de entrega.
+```
+
+O `1.7B` inventou **14 dias**, exatamente o número que este README já
+registrava como a invenção dele; com busca, respondeu **21 dias**, que é o que
+o corpus diz. E o preço do RAG fica medido no mesmo registro: **37 → 227**
+tokens de prompt, **4,73 → 11,08 s** de relógio. Na segunda chamada o RAG caiu
+para 4,31 s — cache de prefixo, o mesmo efeito que a Fase J mede.
+
+### 6. `painel` — ler os resultados sem ssh  ·  **construído e medido em 03/12**
 
 | nó | tipo | o que faz |
 | :--- | :--- | :--- |
 | `Disparar` | Manual Trigger | |
-| `Listar resultados` | Read/Write Files from Disk | glob em `/models/n8n/resultados/**`, **com `alwaysOutputData`** |
-| `Extrair` | Extract from File | um item por arquivo |
-| `Progresso` | Code (Python) | respondidas, faltando, relógio acumulado, erros **por classe** |
-| `Grade` | Code (Python) | lê o `resultados.csv` que o `avaliar.py` escreveu e mostra a grade pergunta × motor |
+| `Disparar por webhook` | Webhook `POST /painel`, **Respond: Using Respond node** | o painel é rápido e o valor dele é justamente devolver os números |
+| `Listar resultados` | Read/Write Files, glob `/models/rotas/resultados/**/*.json`, **`alwaysOutputData`** | |
+| `Extrair` | Extract from File | |
+| `Progresso` | Code (Python) | respondidas, faltando, relógio, erros **por classe**, e a **guarda** de raciocínio vazado |
+| `Grade` | Code (Python) | grade pergunta × motor |
+| `Juntar painel` | Merge | sem ele, `Progresso` e `Grade` são duas folhas paralelas e o webhook não sabe qual devolver |
+| `Responder` | Respond to Webhook | as duas visões num corpo só |
 
-**Por que o `painel` lê o CSV em vez de recalcular.** O `avaliar.py` é o único
-lugar onde indicador é calculado, e ele já escreve `resultados.csv`. Um Code
-node que recalculasse daria uma segunda implementação para divergir da
-primeira — e foi recalculando à mão que este projeto já produziu cinco
-defeitos de comparador. O painel **mostra**; o `avaliar.py` **calcula**.
+**Por que a `Grade` mostra relógio e não nota.** O `avaliar.py` é o único
+lugar onde indicador é calculado. Um Code node que recalculasse daria uma
+segunda implementação para divergir da primeira. Presença e relógio por
+(pergunta, motor) são **progresso**, não qualidade: o painel **mostra**, o
+`avaliar.py` **calcula**. O próprio corpo da resposta diz isso, no campo
+`aviso`.
 
-> **Pendência conhecida no `chat-sincrono`.** O nó `Gravar` está na
-> especificação (seção 1) e **não está no export**: a rota síncrona responde
-> e não grava resultado nenhum. Tem de entrar antes do `Responder`, com o
-> mesmo esquema dos outros, senão a rota que o aluno mais usa é a única que
-> não deixa rastro.
+**Medido:** 11 resultados dos quatro fluxos, com `por_motor`
+`{esperto: 1, rapido: 7, rag: 2, '': 1}`, um erro bem classificado
+(`sem resposta do motor`, do `motor-esperto` que não está no cluster) e a
+guarda de raciocínio vazado em **0**.
 
+> **A pendência do `chat-sincrono` foi fechada.** O nó `Gravar` estava na
+> especificação (seção 1) e não estava no export: a rota síncrona respondia e
+> **não gravava resultado nenhum** — a rota que o aluno mais usa era a única
+> que não deixava rastro. Entraram **três** nós, não um: o Set `Inicio` crava
+> o `t0` antes da chamada, o `Juntar` entrega t0 e resposta ao Code (que em
+> Python não alcança nó anterior), e o `Responder` passou a ler do
+> `Montar resultado` por expressão — antes devolvia `allIncomingItems`, que
+> depois do `Gravar` seria o item de **arquivo**, não o JSON.
+>
+> Medido: `POST /webhook/chat` devolve
+> `{"resposta": "...", "ttft_s": 1.065, "relogio_s": 19.42}` e grava
+> `/models/rotas/resultados/sincrona/chat-<timestamp>-rapido.json`.
+
+### Como os fluxos são construídos
+
+Os JSON em [`../rotas/fluxos/`](../rotas/fluxos/) são **export da instância
+que rodou**. O que os gera está em [`construir/`](construir/):
+
+```bash
+cd llm/n8n/construir
+python3 gerar.py      # escreve os 4 JSON
+python3 validar.py    # recusa o que o sandbox deste lab não aceita
+```
+
+O `validar.py` não é enfeite: cada regra dele corresponde a um defeito que
+custou um ciclo de import-publicar-reiniciar-testar. Ele recusa Code que não
+seja Python, `import` fora de `json,time,datetime,math,re`, uso de `hasattr`,
+`getattr` ou `globals`, `item.json` em vez de `item["json"]`, nó de leitura
+sem `alwaysOutputData`, caminho fora de `/models/rotas`, webhook sem
+`webhookId`, fluxo sem `id` fixo, conexão para nó inexistente — e a regra de
+ordenação do pitfall 12.
 ## Versionar e importar
 
 O JSON dos fluxos é **exportado da instância que rodou**, não escrito à mão:
 
 ```bash
-kubectl -n llm exec deploy/n8n -c n8n -- \
-  n8n export:workflow --all --separate --output=/models/n8n/fluxos
-kubectl -n llm cp llm/n8n:/models/n8n/fluxos ./faseK/fluxos
+P=$(kubectl -n llm get pod -l app=n8n -o name | cut -d/ -f2)
+kubectl -n llm exec $P -c n8n -- \
+  n8n export:workflow --all --separate --output=/models/rotas/fluxos-export
+kubectl -n llm cp llm/$P:/models/rotas/fluxos-export ./rotas/fluxos
 ```
 
 e volta com
 
 ```bash
-kubectl -n llm exec deploy/n8n -c n8n -- \
-  n8n import:workflow --separate --input=/models/n8n/fluxos
+kubectl -n llm exec $P -c n8n -- \
+  n8n import:workflow --separate --input=/models/rotas/fluxos-import
+```
+
+**Depois de importar, republique TODOS** (pitfall 13) e reinicie o pod
+(pitfall 11):
+
+```bash
+for id in rotaChatSincrono rotaComparar rotaBateria rotaPainel rotaTriagemEntra rotaTriagemCons1; do
+  kubectl -n llm exec $P -c n8n -- n8n publish:workflow --id=$id
+done
+kubectl -n llm rollout restart deploy/n8n
 ```
 
 Fluxo escrito à mão em JSON não é verificável — não há como saber se importa
@@ -359,6 +452,68 @@ projeto isso mudou duas coisas:
 
 Em JavaScript nada disso é necessário — `$('Nó')` existe. É o preço de ter os
 nós em Python, e está pago de propósito.
+
+### 9. Webhook sem `webhookId` responde 404, e nada acusa
+
+A mais cara desta sessão. O fluxo fica `active: true`, o `versionId` igual ao
+`activeVersionId`, o log diz `Processed 4 published workflows` — e o `POST`
+devolve `404 "webhook not registered"`. Nenhuma mensagem menciona o campo.
+
+Descoberto por comparação: o `triagem-assincrona`, export da própria
+instância, responde 200 e tem `"webhookId": "rota-assincrona-triagem"` no nó.
+Fluxo escrito à mão não tem o campo, porque quem o gera é a UI.
+
+O id tem de ser **estável**: se mudar, a URL de produção muda com ele.
+
+### 10. `n8n execute --id=` não roda dentro do container
+
+`Task Broker's port 5679 is already in use` — a instância em execução já o
+ocupa. Ou seja: **disparo manual não é operável sem a UI**. Os fluxos 4 e 6
+ganharam um gatilho de webhook ao lado do Manual Trigger por isso, não por
+gosto.
+
+### 11. Publicar não basta: o pod tem de reiniciar
+
+O CLI diz `A running n8n applies this change shortly`, e no 2.50.3 **não
+aplica**: o webhook segue 404 e o índice continua com `0 published workflows`.
+Depois do `rollout restart` o log vira `Processed 6 published workflows` e a
+URL responde. A própria mensagem do CLI dá a saída: *"If n8n is stopped, it
+applies the change when it starts."*
+
+### 12. O caminho do arquivo e a ordem dos ramos
+
+Três tentativas, e a primeira produziu o pior defeito possível: **um arquivo
+com o nome de um item e o conteúdo de outro**, que passa por resultado válido.
+
+1. `$('Montar resultado').first().json._arquivo` com o nó ramificando em
+   "grava" e "volta ao laço": **o ramo que volta roda primeiro**. Quando o
+   `Gravar` avaliou a expressão, o laço já havia avançado. Saiu
+   `sin-02-rapido.json` com `"pergunta_id": "sin-01"` dentro.
+2. `$binary.data.fileName`: o n8n **sanitiza** o `fileName` do binário para
+   nome base. O caminho relativo resolveu fora de `/models/rotas` e foi
+   recusado com `Access to the file is not allowed` — zero arquivo, e o erro
+   **não aparece na resposta do webhook**, porque o ramo de gravação é folha.
+3. `$json._arquivo` no nó de escrita: o `convertToFile` **não preserva** o
+   json do item, só acrescenta o binário. A expressão virou `undefined` e o nó
+   quebrou com `Cannot read properties of undefined (reading 'toString')` em
+   `write.operation.ts:107`.
+
+O que funciona é `$('Nó').first()` com a gravação **em série** antes de o laço
+avançar — que é, não por acaso, exatamente como o `triagem-consumidor` já
+fazia. A consequência é que o laço acumula itens de **arquivo**, então
+`Resumo` e `Mostrar` passaram a ler do disco.
+
+E `mode: "each"` no `convertToFile` **não é detalhe de gosto**: o padrão junta
+todos os itens num arquivo só e grava um **array**, `[{...}]` em vez de
+`{...}`. O `bateria.sh` grava objeto, e a razão de os dois existirem é que o
+`avaliar.py` não distinga qual produziu o resultado — com array ele quebra.
+
+### 13. `import:workflow` DESATIVA o que importa
+
+Cada importação imprime `Deactivating workflow "<nome>"` para todo fluxo
+publicado. Republicar só o que mudou deixa os outros 404: foi o que aconteceu
+quando reimportei os seis e publiquei só o `comparar` — o `painel` parou de
+responder. **Depois de qualquer importação, republique todos.**
 
 ## Duas armadilhas já conhecidas desta camada
 

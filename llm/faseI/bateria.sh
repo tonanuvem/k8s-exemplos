@@ -151,8 +151,13 @@ if [ "$1" = "--montar" ]; then
   cp /tmp/bateria.json "$SAIDA/bateria.json"
   echo "escrito: $SAIDA/bateria.json"
   echo
+  # /models/rotas e NAO /models/n8n: os nos de arquivo do n8n so enxergam
+  # /models/rotas (N8N_RESTRICT_FILE_ACCESS_TO), e /models/n8n -- onde moram o
+  # SQLite e as credenciais do proprio n8n -- fica de fora de proposito.
+  # Copiar para /models/n8n faz o fluxo falhar com "Access to the file is not
+  # allowed", e a dica aqui apontava para la.
   echo "para o fluxo do n8n:"
-  echo "  kubectl -n $NS cp $SAIDA/bateria.json $NS/\$(kubectl -n $NS get pod -l app=n8n -o name | cut -d/ -f2):/models/n8n/bateria/bateria.json"
+  echo "  kubectl -n $NS cp $SAIDA/bateria.json $NS/\$(kubectl -n $NS get pod -l app=n8n -o name | cut -d/ -f2):/models/rotas/bateria/bateria.json"
   exit 0
 fi
 
