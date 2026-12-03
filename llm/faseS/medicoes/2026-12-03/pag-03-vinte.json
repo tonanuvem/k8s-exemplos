@@ -1,0 +1,41 @@
+{
+  "fase": "I",
+  "pergunta_id": "pag-03",
+  "rota": "assincrona",
+  "anexo": "anexos/comentarios-rede.md",
+  "motor": "vinte",
+  "modelo": "gpt-oss-20b",
+  "topologia": "1 no (MoE, 3,6B ativos de 21B)",
+  "resposta": "**Problemas técnicos relatados:**\n\n1. **Crashing** – @bia.costa reporta que o app fecha ao abrir a aba de pedidos (iPhone 13).  \n2. **Busca e filtros** – @anaclara.reis observa que, embora a busca tenha ficado mais rápida, o filtro de tamanho ainda está confuso.  \n3. **Formulário de CEP** – @paulo.m.ferreira não consegue inserir CEP no site, impedindo a verificação de entrega.  \n4. **Vazamento de dados** – @jmorais_adv recebeu e-mails contendo nome e endereço de outro cliente, indicando falha de segurança.",
+  "raciocinio": "Need to summarize technical issues: c3 app crashes, c7 search improved but filter confusing, c5 site not allow CEP, c8 data leak, c10 delivery missing? but technical: app crash, search filter, site CEP, data leak.",
+  "rota_classificador": "complexo",
+  "recursos": {
+    "amostras": 221,
+    "pico": {
+      "motor-20b-d5664f84f-6w5tm": {
+        "cpu_m": 1975,
+        "mem_mi": 11026
+      },
+      "langgraph-20b-dcff67d5c-qhc98": {
+        "cpu_m": 4,
+        "mem_mi": 102
+      },
+      "n8n-76ff98f699-t9d96": {
+        "cpu_m": 4,
+        "mem_mi": 344
+      }
+    }
+  },
+  "prompt_tokens": 741,
+  "completion_tokens": 200,
+  "cached_tokens": 709,
+  "ttfa_s": 25.742,
+  "ttft_s": 7.197,
+  "tps": 2.94,
+  "tokens": 139,
+  "tokens_raciocinio": 51,
+  "relogio_s": 75,
+  "iniciado_em": "2026-12-03T12:09:13+00:00",
+  "erro": null,
+  "erro_detalhe": null
+}

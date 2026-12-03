@@ -1,0 +1,41 @@
+{
+  "fase": "I",
+  "pergunta_id": "sin-03",
+  "rota": "sincrona",
+  "anexo": null,
+  "motor": "vinte",
+  "modelo": "gpt-oss-20b",
+  "topologia": "1 no (MoE, 3,6B ativos de 21B)",
+  "resposta": "HTTPS significa HyperText Transfer Protocol Secure.",
+  "raciocinio": "Need answer: \"HTTPS\" stands for \"HyperText Transfer Protocol Secure\".",
+  "rota_classificador": "simples",
+  "recursos": {
+    "amostras": 56,
+    "pico": {
+      "motor-20b-d5664f84f-6w5tm": {
+        "cpu_m": 1879,
+        "mem_mi": 10947
+      },
+      "langgraph-20b-dcff67d5c-qhc98": {
+        "cpu_m": 3,
+        "mem_mi": 102
+      },
+      "n8n-76ff98f699-t9d96": {
+        "cpu_m": 3,
+        "mem_mi": 344
+      }
+    }
+  },
+  "prompt_tokens": 89,
+  "completion_tokens": 33,
+  "cached_tokens": 60,
+  "ttfa_s": 12.274,
+  "ttft_s": 6.015,
+  "tps": 2.55,
+  "tokens": 8,
+  "tokens_raciocinio": 15,
+  "relogio_s": 18,
+  "iniciado_em": "2026-12-03T12:04:23+00:00",
+  "erro": null,
+  "erro_detalhe": null
+}

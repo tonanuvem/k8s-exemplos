@@ -1,0 +1,41 @@
+{
+  "fase": "I",
+  "pergunta_id": "sin-01",
+  "rota": "sincrona",
+  "anexo": null,
+  "motor": "vinte",
+  "modelo": "gpt-oss-20b",
+  "topologia": "1 no (MoE, 3,6B ativos de 21B)",
+  "resposta": "12",
+  "raciocinio": "Compute 15% of 80 = 0.15*80=12.",
+  "rota_classificador": "simples",
+  "recursos": {
+    "amostras": 56,
+    "pico": {
+      "motor-20b-d5664f84f-6w5tm": {
+        "cpu_m": 1717,
+        "mem_mi": 10953
+      },
+      "langgraph-20b-dcff67d5c-qhc98": {
+        "cpu_m": 4,
+        "mem_mi": 102
+      },
+      "n8n-76ff98f699-t9d96": {
+        "cpu_m": 3,
+        "mem_mi": 343
+      }
+    }
+  },
+  "prompt_tokens": 90,
+  "completion_tokens": 28,
+  "cached_tokens": 60,
+  "ttfa_s": 13.113,
+  "ttft_s": 6.22,
+  "tps": 2.37,
+  "tokens": 1,
+  "tokens_raciocinio": 17,
+  "relogio_s": 17,
+  "iniciado_em": "2026-12-03T12:03:52+00:00",
+  "erro": null,
+  "erro_detalhe": null
+}

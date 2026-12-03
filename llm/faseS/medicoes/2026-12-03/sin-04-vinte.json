@@ -1,0 +1,41 @@
+{
+  "fase": "I",
+  "pergunta_id": "sin-04",
+  "rota": "sincrona",
+  "anexo": null,
+  "motor": "vinte",
+  "modelo": "gpt-oss-20b",
+  "topologia": "1 no (MoE, 3,6B ativos de 21B)",
+  "resposta": "Positivo",
+  "raciocinio": "Positive.",
+  "rota_classificador": "simples",
+  "recursos": {
+    "amostras": 42,
+    "pico": {
+      "motor-20b-d5664f84f-6w5tm": {
+        "cpu_m": 1611,
+        "mem_mi": 10947
+      },
+      "langgraph-20b-dcff67d5c-qhc98": {
+        "cpu_m": 3,
+        "mem_mi": 102
+      },
+      "langgraph-14b-69f55fdb44-58h8t": {
+        "cpu_m": 2,
+        "mem_mi": 102
+      }
+    }
+  },
+  "prompt_tokens": 104,
+  "completion_tokens": 14,
+  "cached_tokens": 60,
+  "ttfa_s": 11.02,
+  "ttft_s": 8.626,
+  "tps": 1.0,
+  "tokens": 2,
+  "tokens_raciocinio": 2,
+  "relogio_s": 14,
+  "iniciado_em": "2026-12-03T12:04:41+00:00",
+  "erro": null,
+  "erro_detalhe": null
+}

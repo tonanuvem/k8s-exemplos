@@ -1,0 +1,41 @@
+{
+  "fase": "I",
+  "pergunta_id": "pag-05",
+  "rota": "assincrona",
+  "anexo": "anexos/email-recebido.md",
+  "motor": "vinte",
+  "modelo": "gpt-oss-20b",
+  "topologia": "1 no (MoE, 3,6B ativos de 21B)",
+  "resposta": "1. Cancelar a cobrança duplicada antes do fechamento da fatura de dezembro (dia 5).  \n2. Estornar os R$ 179,70 já debitados.  \n3. Confirmar por escrito que a duplicidade não ocorrerá novamente.",
+  "raciocinio": "Need list items.",
+  "rota_classificador": "complexo",
+  "recursos": {
+    "amostras": 87,
+    "pico": {
+      "motor-20b-d5664f84f-6w5tm": {
+        "cpu_m": 1971,
+        "mem_mi": 11030
+      },
+      "langgraph-20b-dcff67d5c-qhc98": {
+        "cpu_m": 3,
+        "mem_mi": 102
+      },
+      "n8n-76ff98f699-t9d96": {
+        "cpu_m": 3,
+        "mem_mi": 344
+      }
+    }
+  },
+  "prompt_tokens": 626,
+  "completion_tokens": 67,
+  "cached_tokens": 597,
+  "ttfa_s": 9.748,
+  "ttft_s": 6.57,
+  "tps": 2.77,
+  "tokens": 53,
+  "tokens_raciocinio": 4,
+  "relogio_s": 30,
+  "iniciado_em": "2026-12-03T12:12:32+00:00",
+  "erro": null,
+  "erro_detalhe": null
+}

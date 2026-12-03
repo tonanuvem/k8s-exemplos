@@ -1,0 +1,41 @@
+{
+  "fase": "I",
+  "pergunta_id": "pag-01",
+  "rota": "assincrona",
+  "anexo": "anexos/comentarios-rede.md",
+  "motor": "vinte",
+  "modelo": "gpt-oss-20b",
+  "topologia": "1 no (MoE, 3,6B ativos de 21B)",
+  "resposta": "O comentário que entra no fluxo jurídico hoje é o **c8** (@jmorais_adv), porque relata vazamento de dados pessoais de outro cliente, o que exige ação imediata da equipe jurídica independentemente do tom.",
+  "raciocinio": "We need which comment enters jurídico flow today. c8 mentions data breach. Also c2 is billing but not jurídico. So answer: c8.",
+  "rota_classificador": "complexo",
+  "recursos": {
+    "amostras": 462,
+    "pico": {
+      "motor-20b-d5664f84f-6w5tm": {
+        "cpu_m": 1975,
+        "mem_mi": 11023
+      },
+      "n8n-76ff98f699-t9d96": {
+        "cpu_m": 6,
+        "mem_mi": 345
+      },
+      "langgraph-20b-dcff67d5c-qhc98": {
+        "cpu_m": 3,
+        "mem_mi": 102
+      }
+    }
+  },
+  "prompt_tokens": 754,
+  "completion_tokens": 85,
+  "cached_tokens": 0,
+  "ttfa_s": 136.455,
+  "ttft_s": 124.775,
+  "tps": 2.8,
+  "tokens": 45,
+  "tokens_raciocinio": 30,
+  "relogio_s": 154,
+  "iniciado_em": "2026-12-03T12:05:32+00:00",
+  "erro": null,
+  "erro_detalhe": null
+}

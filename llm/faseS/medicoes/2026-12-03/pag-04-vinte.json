@@ -1,0 +1,41 @@
+{
+  "fase": "I",
+  "pergunta_id": "pag-04",
+  "rota": "assincrona",
+  "anexo": "anexos/email-recebido.md",
+  "motor": "vinte",
+  "modelo": "gpt-oss-20b",
+  "topologia": "1 no (MoE, 3,6B ativos de 21B)",
+  "resposta": "{\"protocolo\":\"90233\",\"valor_cobrado_a_mais\":\"179,70\",\"quer_cancelar\":false,\"canal_preferido\":\"e-mail\"}",
+  "raciocinio": "Need to extract: protocolo 90233, valor_cobrado_a_mais 179,70, quer_cancelar false, canal_preferido email.",
+  "rota_classificador": "complexo",
+  "recursos": {
+    "amostras": 371,
+    "pico": {
+      "motor-20b-d5664f84f-6w5tm": {
+        "cpu_m": 1974,
+        "mem_mi": 11028
+      },
+      "langgraph-20b-dcff67d5c-qhc98": {
+        "cpu_m": 4,
+        "mem_mi": 102
+      },
+      "n8n-76ff98f699-t9d96": {
+        "cpu_m": 3,
+        "mem_mi": 345
+      }
+    }
+  },
+  "prompt_tokens": 653,
+  "completion_tokens": 77,
+  "cached_tokens": 60,
+  "ttfa_s": 110.571,
+  "ttft_s": 98.413,
+  "tps": 2.82,
+  "tokens": 35,
+  "tokens_raciocinio": 32,
+  "relogio_s": 124,
+  "iniciado_em": "2026-12-03T12:10:28+00:00",
+  "erro": null,
+  "erro_detalhe": null
+}
