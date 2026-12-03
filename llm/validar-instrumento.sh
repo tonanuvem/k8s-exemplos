@@ -10,12 +10,20 @@
 #   sh validar-instrumento.sh            # no motor rapido
 #   MOTORES=quatro sh validar-instrumento.sh
 set -e
+# A raiz das fases muda conforme a maquina: no master do lab elas ficam
+# direto no $HOME; num clone do repositorio, em k8s-exemplos/llm. Descobrir
+# em vez de presumir -- presumir aqui derruba a fila inteira na fase 2.
+if [ -d "$HOME/k8s-exemplos/llm/faseI" ]; then
+  RAIZ="$HOME/k8s-exemplos/llm"
+else
+  RAIZ="$HOME"
+fi
 SAIDA=${SAIDA:-$HOME/validacao}
 MOTORES=${MOTORES:-rapido}
 rm -rf "$SAIDA"; mkdir -p "$SAIDA"
 
 echo "######## validando o instrumento -- $(date -u +%H:%M:%SZ)"
-cd "$HOME/k8s-exemplos/llm/faseI"
+cd "$RAIZ/faseI"
 PERGUNTAS="sin-01 pag-01" MOTORES="$MOTORES" SAIDA="$SAIDA" sh ./bateria.sh
 
 echo
@@ -67,7 +75,7 @@ PYEOF
 
 echo
 echo "######## conferindo a nota_criterios"
-python3 "$HOME/k8s-exemplos/llm/faseI/avaliar.py" --resultados "$SAIDA" 2>/dev/null \
+python3 "$RAIZ/faseI/avaliar.py" --resultados "$SAIDA" 2>/dev/null \
   | grep -E "criterios|^\| $MOTORES" | head -6
 echo
 echo "######## validacao terminou -- $(date -u +%H:%M:%SZ)"

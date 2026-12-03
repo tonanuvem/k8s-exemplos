@@ -15,7 +15,14 @@
 #   sh rodar.sh --medir   # so mede
 set -e
 NS=llm
-RAIZ="$HOME/k8s-exemplos/llm"
+# A raiz das fases muda conforme a maquina: no master do lab elas ficam
+# direto no $HOME; num clone do repositorio, em k8s-exemplos/llm. Descobrir
+# em vez de presumir -- presumir aqui derruba a fila inteira na fase 2.
+if [ -d "$HOME/k8s-exemplos/llm/faseI" ]; then
+  RAIZ="$HOME/k8s-exemplos/llm"
+else
+  RAIZ="$HOME"
+fi
 SAIDA=${SAIDA:-$HOME/resultados-fase-S}
 diz() { echo; echo "######## $* -- $(date -u +%Y-%m-%dT%H:%M:%SZ)"; }
 
