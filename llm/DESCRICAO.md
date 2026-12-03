@@ -832,7 +832,7 @@ Crie um roteiro reproduzível cobrindo:
 | Rede / crédito de burst | **medido** ([`rede.sh`](rede.sh)): sem estouro |
 | Distribuído em 2 nós | **não será feito** — a curva 1 → 4 já respondeu (Fases C e E) |
 | Qualidade das respostas | não feito — [Fase I](PLANO.md) |
-| Cache de prefixo | não feito — [Fase J](PLANO.md) |
+| Cache de prefixo | **medido** ([Fase J](faseJ/README.md)) — o teto é `prefixos × réplicas`, e replicar fragmenta o cache |
 | Caos / resiliência | não feito — [Fase N](PLANO.md) |
 | Custo por 1M tokens / GPU | não feito — [Fase M](PLANO.md), parte bloqueada |
 

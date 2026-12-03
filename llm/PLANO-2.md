@@ -179,17 +179,37 @@ em quase todas.
 > medido que **nota de benchmark não transfere entre tarefas**. Se ele
 > desabar, a matriz acertou e a lição é a outra.
 
-## 2.2 — Fase J: o controle do reuso de prefixo  ·  ~15 min
+## 2.2 — Fase J: o controle do reuso de prefixo  ·  **MEDIDA** em 03/12
 
 A Fase O mediu o reuso **por dentro**: o segundo item sobre o mesmo anexo
 chegou com 29 a 81 tokens em vez de 694, e o prefill caiu de 233 s para 12 s.
-Falta o **controle**: `EMBARALHAR=1`, que quebra o agrupamento por anexo.
+Faltava o **controle**: `EMBARALHAR=1`, que quebra o agrupamento por anexo.
 
 > **Previsão registrada:** embaralhada, a vazão assíncrona do `1.7B` cai dos
 > **156,5 itens/hora** medidos para a faixa de **100 a 120** — porque o ganho
 > de prefixo desaparece, mas o prefill do `1.7B` é pequeno em termos
 > absolutos. No `14B`, onde o prefill domina, a queda será **proporcionalmente
 > maior**.
+
+**Medido** ([`faseJ/README.md`](faseJ/README.md)): o `1.7B` caiu de 153,8 para
+**111,1 itens/hora** — dentro da faixa prevista. Mas o `4B` **não se moveu**
+(71,7 → 71,4), e a previsão de que a queda seria proporcional ao peso do
+prefill está **errada**.
+
+O que decide não é a ordem, é `prefixos distintos × réplicas`. O cache do
+`llama-server` guarda mais de um prefixo, e a bateria tem só **dois** anexos:
+o prefill se paga uma vez por prefixo, em qualquer ordem — a ordem decide só
+*quais* itens pagam. O `4B` tem uma réplica e pagou 2; o `1.7B` tem **duas**,
+cada pod com o seu cache, e pagou 4. Cada um bateu no seu teto exato.
+
+A lição virou outra, e é mais útil para a aula: **replicar a rota assíncrona
+fragmenta o cache de prefixo**. Duas réplicas do `1.7B` rendem menos que o
+dobro de uma quando os itens compartilham anexo.
+
+A primeira tentativa, na fila, não valeu: rodou logo depois da Fase I nos
+mesmos `llama-server` e mediu o cache quente — a rodada "de controle" saiu
+**70% mais rápida** que o caso base. Rodada de controle mais rápida que o caso
+base é instrumento medindo outra coisa, não resultado surpreendente.
 
 Junto: conferir no `--help` do build `b12818` os nomes reais de
 `--cache-reuse` e `--slot-save-path` **antes** de escrever qualquer manifesto.
@@ -398,7 +418,7 @@ primeira pergunta.
 | 1.11 | `--referencia` no `avaliar.py` | sem cluster | decisão 1 | **feito** |
 | 2.0 | subir e validar | lab | 1.1–1.6 | 20 min |
 | 2.1 | **Fase S — `gpt-oss-20b`** | lab | 1.9 | 20 min |
-| 2.2 | **Fase J — controle do prefixo** | lab | 2.0 | 15 min |
+| 2.2 | **Fase J — controle do prefixo** | lab | 2.0 | **medida 03/12** |
 | 2.3 | **Fase R-3 — `TOPK` e piso** | lab | 2.0 | 10 min |
 | 2.4 | **Fase U — juiz × gabarito** | lab | 2.0 | 10 min |
 | 2.5 | **Fase N — caos** | lab | 1.5, e **por último** | 15 min |
