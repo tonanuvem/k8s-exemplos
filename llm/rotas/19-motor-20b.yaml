@@ -1,0 +1,214 @@
+# FASE S -- gpt-oss-20b: o irmao pequeno, e o teste mais limpo da regua.
+#
+# POR QUE ESTE MODELO
+#
+# Ele tem 21B de parametros TOTAIS e 3,6B ATIVOS. O arquivo MXFP4 tem
+# 12.109.566.624 bytes = 11,28 GiB, conferido na API do HuggingFace -- ou
+# seja, 1,35x o arquivo do Qwen3-14B (8,38 GiB) com UM QUARTO dos ativos.
+#
+# A regua deste projeto diz que a velocidade de geracao em CPU segue os
+# ATIVOS, nao o tamanho do arquivo. Entao a previsao e que o arquivo MAIOR
+# rode ~3,5x MAIS RAPIDO. Nada que ja medimos mostra isso de forma tao
+# direta, e e por isso que esta fase vale mais que o custo dela.
+#
+# PREVISAO REGISTRADA (antes de medir)
+#
+#   k entre 11,6 (ancora do Qwen3-4B) e 14,0 (ancora do Qwen3-14B)
+#   geracao, itens longos:  3,2 a 3,9 tok/s
+#
+#   contra 1,00 tok/s medido no Qwen3-14B e 1,94 no gpt-oss-120b.
+#
+# E uma segunda previsao, sobre qualidade: na matriz de performance da
+# Elastic este modelo e "Poor" em 4 das 8 tarefas dela, enquanto o
+# gpt-oss-120b e "Excellent" em quase todas. Previsao: na NOSSA bateria de
+# triagem ele fica ACIMA DE 0,80 -- perto do 4B e do 14B, nao perto de
+# "Poor". Se acontecer, fica medido que nota de benchmark nao transfere
+# entre tarefas, porque as tarefas da Elastic (gerar ES|QL, perguntas sobre
+# APM) nao sao a nossa.
+#
+# POR QUE O node6, E NAO node1..node3 COMO O 14B
+#
+# Os node1..node4 tem disco /models de 10 GB. O arquivo tem 11,28 GiB: NAO
+# CABE. Os de 80 GB sao o node5 e o node6, e o node5 hospeda n8n e os
+# LangGraph. Vai no node6.
+#
+# RACIOCINIO: low, POR PADRAO
+#
+# A Fase O-b mediu que reasoning_effort=low corta 57% dos tokens gerados do
+# gpt-oss COM A NOTA SUBINDO de 0,97 para 1,00. Nao ha razao para rodar este
+# no padrao, e o LangGraph ja aceita RACIOCINIO_ESFORCO.
+#
+# MEMORIA
+#
+# 11,28 GiB de pesos. KV em 8.192 tokens com 24 camadas e 8 cabecas KV de
+# dimensao 64 da ~384 MiB. Total ~11,7 GiB, contra ~14 GiB uteis do
+# r5.large: cabe, com a mesma margem que o 14B teve.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: motor-20b
+  namespace: llm
+  labels: { app: motor-rota, rota: vinte }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: motor-rota, rota: vinte }
+  template:
+    metadata:
+      labels: { app: motor-rota, rota: vinte }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node6
+      initContainers:
+        - name: baixar-modelo
+          image: curlimages/curl:8.11.1
+          securityContext: { runAsUser: 1000, runAsGroup: 1000 }
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              D=/models/gguf
+              A="$D/gpt-oss-20b-MXFP4.gguf"
+              ESPERADO=12109566624
+              mkdir -p "$D"
+              # 8,38 GiB num disco de 9,8 GiB livres: imprime o espaco ANTES,
+              # porque um disco cheio no meio do download deixa arquivo
+              # truncado e o -C - retomaria a partir do truncado.
+              df -h /models
+              ATUAL=$(stat -c %s "$A" 2>/dev/null || echo 0)
+              if [ "$ATUAL" = "$ESPERADO" ]; then
+                echo "ja baixado neste no: $ATUAL bytes"; exit 0
+              fi
+              echo "baixando no no local (atual: $ATUAL de $ESPERADO)..."
+              curl -fsSL -C - -o "$A" \
+                https://huggingface.co/Qwen/Qwen3-14B-GGUF/resolve/main/gpt-oss-20b-MXFP4.gguf
+              FINAL=$(stat -c %s "$A")
+              test "$FINAL" = "$ESPERADO" || { echo "tamanho errado: $FINAL"; exit 1; }
+              echo "ok: $FINAL bytes"
+              df -h /models
+          volumeMounts:
+            - { name: models, mountPath: /models }
+        - name: baixar-binarios
+          image: curlimages/curl:8.11.1
+          command: ["sh", "-c"]
+          args:
+            - >
+              cd /opt/llama &&
+              curl -sL https://github.com/ggml-org/llama.cpp/releases/download/b12818/llama-b12818-bin-ubuntu-x64.tar.gz
+              | tar xz --strip-components=1 &&
+              test -x llama-server && test -f libggml-rpc.so
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+      containers:
+        - name: llama-server
+          image: ghcr.io/ggml-org/llama.cpp:server@sha256:535b0b2eb8e184668698ebe8204f86ed5e57825965fc5b81b9992c556822e6b9
+          command: ["/opt/llama/llama-server"]
+          args:
+            - "--host"
+            - "0.0.0.0"
+            - "--port"
+            - "8080"
+            - "-m"
+            - "/models/gguf/gpt-oss-20b-MXFP4.gguf"
+            - "--alias"
+            - "gpt-oss-20b"
+            - "-c"
+            - "8192"
+            - "-t"
+            - "2"
+          env:
+            - { name: LD_LIBRARY_PATH, value: /opt/llama }
+          ports:
+            - { name: http, containerPort: 8080 }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            failureThreshold: 90
+          resources:
+            requests: { cpu: 1000m, memory: 2Gi }
+            limits:   { memory: 13Gi }
+          volumeMounts:
+            - { name: bin, mountPath: /opt/llama }
+            - { name: models, mountPath: /models }
+      volumes:
+        - name: bin
+          emptyDir: {}
+        - name: models
+          hostPath: { path: /models, type: Directory }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: motor-20b
+  namespace: llm
+spec:
+  selector: { app: motor-rota, rota: vinte }
+  ports:
+    - { name: http, port: 8080, targetPort: http }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: langgraph-20b
+  namespace: llm
+  labels: { app: langgraph-rota, motor: vinte }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: langgraph-rota, motor: vinte }
+  template:
+    metadata:
+      labels: { app: langgraph-rota, motor: vinte }
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node5
+      containers:
+        - name: api
+          image: python:3.12-slim
+          workingDir: /app
+          env:
+            - { name: PYTHONPATH,       value: /app }
+            - { name: PYTHONUNBUFFERED, value: "1" }
+            - { name: MOTOR_BASE_URL,   value: "http://motor-20b:8080/v1" }
+            - { name: MOTOR_MODELO,     value: "gpt-oss-20b" }
+            # MEDIDO na Fase O-b: reasoning_effort=low corta 57% dos tokens
+            # gerados do gpt-oss e a nota SOBE, de 0,97 para 1,00. Nao ha
+            # razao para rodar este motor no padrao.
+            - { name: RACIOCINIO_ESFORCO, value: "low" }
+            - { name: LANGCHAIN_OPENAI_STREAM_CHUNK_TIMEOUT_S, value: "1800" }
+          command: ["sh", "-c"]
+          args:
+            - >
+              pip install --no-cache-dir --quiet
+              langgraph==1.2.24
+              langchain-openai==1.8.5
+              fastapi==0.165.0
+              "uvicorn[standard]==0.54.0"
+              && exec uvicorn app:api --host 0.0.0.0 --port 8000
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 30
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits:   { memory: 1Gi }
+          volumeMounts:
+            - { name: app, mountPath: /app }
+      volumes:
+        - name: app
+          configMap: { name: langgraph-app }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: langgraph-20b
+  namespace: llm
+spec:
+  selector: { app: langgraph-rota, motor: vinte }
+  ports:
+    - { name: http, port: 8000, targetPort: http }

@@ -59,6 +59,12 @@
       "modelo": "Qwen3-14B",
       "topologia": "1 no (denso)",
       "motivo": "a regua de parametros ATIVOS nunca foi testada acima de 5,1B (gpt-oss-120b). O 14B e denso: 14B de arquivo e 14B ativos, 2,7x o maior ponto da regua, num no so. Previsao registrada: 1,0 a 1,1 tok/s"
+    },
+    "vinte": {
+      "url": "http://langgraph-20b:8000/run",
+      "modelo": "gpt-oss-20b",
+      "topologia": "1 no (MoE, 3,6B ativos de 21B)",
+      "motivo": "o teste mais limpo da regua de ativos: arquivo 1,35x MAIOR que o do Qwen3-14B (11,28 contra 8,38 GiB) com UM QUARTO dos ativos. Previsao registrada: 3,2 a 3,9 tok/s contra 1,00 medido no 14B. E, na matriz da Elastic, ele e Poor em 4 das 8 tarefas dela enquanto o gpt-oss-120b e Excellent -- previsao de que na NOSSA bateria ele passa de 0,80, medindo se nota de benchmark transfere entre tarefas"
     }
   },
   "nota_bateria": "Toda pergunta roda em TODOS os motores. A rota diz o destino em producao, nao restringe a medicao -- comparar qualidade exige o mesmo prompt nos dois motores.",

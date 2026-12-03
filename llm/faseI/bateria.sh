@@ -54,6 +54,9 @@ NS=${NS:-llm}
 # (gpt-oss-120b) tem item de uma pagina PREVISTO em 5 min 39 s, e uma
 # previsao estourada no meio da bateria custa 15 min e deixa buraco.
 MAXTIME=${MAXTIME:-900}
+# Intervalo da amostragem de CPU/memoria, em segundos. 5 s da ~4 amostras
+# no item mais curto medido (18 s) e ~60 no mais longo (317 s).
+AMOSTRA=${AMOSTRA:-5}
 
 mkdir -p "$SAIDA"
 
@@ -195,11 +198,61 @@ PYEOF
       ;;
   esac
 
+  # AMOSTRAGEM DE CPU E MEMORIA -- durante a geracao, nao antes e depois.
+  #
+  # Num lab cuja premissa e inferencia em CPU sem GPU, nao registrar CPU e um
+  # buraco. E a Fase H ja deu a pista do que vai aparecer: os ranks ficaram em
+  # ~300 m de 2.000 m disponiveis enquanto o gpt-oss-120b gerava a 1,94 tok/s
+  # -- 120B de pesos, 12 vCPU somados, processador OCIOSO. O gargalo e banda
+  # de memoria, nao calculo.
+  #
+  # Amostrar antes e depois mediria o cluster parado. Entao um laco em
+  # segundo plano enquanto o item roda, e guarda-se o PICO por pod. O
+  # metrics-server ja roda no kube-system desde a criacao do cluster.
+  #
+  # Tudo com "|| true": instrumento que derruba a medicao e pior que
+  # instrumento ausente.
+  rm -f /tmp/top.$$
+  ( while :; do
+      kubectl -n "$NS" top pod --no-headers 2>/dev/null >> /tmp/top.$$ || true
+      sleep "$AMOSTRA"
+    done ) &
+  TOPPID=$!
+
   T0=$(date +%s)
   postar /tmp/corpo.json "$IT_URL" > /tmp/resp.json 2>/dev/null || true
   T1=$(date +%s)
 
-  IDX=$IDX T0=$T0 T1=$T1 python3 - <<'PYEOF'
+  kill "$TOPPID" 2>/dev/null || true
+  wait "$TOPPID" 2>/dev/null || true
+  # Pico de CPU (m) e de memoria (Mi) por pod, do que foi amostrado.
+  python3 - "/tmp/top.$$" > /tmp/recursos.json <<'PYTOP' || echo '{}' > /tmp/recursos.json
+import json, sys, os
+pico = {}
+caminho = sys.argv[1]
+if os.path.exists(caminho):
+    for linha in open(caminho, encoding="utf-8", errors="replace"):
+        partes = linha.split()
+        if len(partes) < 3:
+            continue
+        pod, cpu, mem = partes[0], partes[1], partes[2]
+        try:
+            c = int(cpu.rstrip("m")) if cpu.endswith("m") else int(float(cpu) * 1000)
+            m = int(mem.rstrip("Mi")) if mem.endswith("Mi") else 0
+        except ValueError:
+            continue
+        a = pico.get(pod, (0, 0))
+        pico[pod] = (max(a[0], c), max(a[1], m))
+# So os tres que mais consumiram: o registro nao e lugar de despejar o
+# namespace inteiro a cada item.
+top3 = sorted(pico.items(), key=lambda kv: -kv[1][0])[:3]
+json.dump({"amostras": sum(1 for _ in open(caminho, encoding="utf-8", errors="replace")) if os.path.exists(caminho) else 0,
+           "pico": {k: {"cpu_m": v[0], "mem_mi": v[1]} for k, v in top3}},
+          sys.stdout)
+PYTOP
+  rm -f /tmp/top.$$
+
+  IDX=$IDX T0=$T0 T1=$T1 MAXTIME=$MAXTIME python3 - <<'PYEOF'
 import json, os, datetime
 it = json.load(open("/tmp/bateria.json"))["itens"][int(os.environ["IDX"])]
 t0, t1 = int(os.environ["T0"]), int(os.environ["T1"])
@@ -207,6 +260,29 @@ try:
     r = json.load(open("/tmp/resp.json"))
 except Exception:
     r = {}
+try:
+    _recursos = json.load(open("/tmp/recursos.json"))
+except Exception:
+    _recursos = {}
+_bruto = ""
+try:
+    _bruto = open("/tmp/resp.json", encoding="utf-8", errors="replace").read()
+except Exception:
+    pass
+_resp = (r.get("resposta") or "") if isinstance(r, dict) else ""
+if _resp.strip():
+    _classe_erro, _detalhe_erro = None, None
+elif not _bruto.strip():
+    # curl -m devolve corpo vazio quando estoura o tempo; o relogio do item
+    # bate com MAXTIME quando foi isso.
+    _dur = int(os.environ["T1"]) - int(os.environ["T0"])
+    _timeout = _dur >= int(os.environ.get("MAXTIME", "900")) - 5
+    _classe_erro = "timeout" if _timeout else "sem_resposta"
+    _detalhe_erro = "corpo vazio apos %ss" % _dur
+elif isinstance(r, dict) and "resposta" in r:
+    _classe_erro, _detalhe_erro = "vazio", "o motor respondeu em branco"
+else:
+    _classe_erro, _detalhe_erro = "outro", _bruto[:200]
 reg = {
     "fase": "I", "pergunta_id": it["pergunta_id"], "rota": it["rota"],
     "anexo": it["anexo"], "motor": it["motor"], "modelo": it["modelo"],
@@ -214,6 +290,13 @@ reg = {
     "resposta": r.get("resposta", ""), "raciocinio": r.get("raciocinio", ""),
     # prompt_tokens vem do motor; o LangGraph nao o devolve hoje, entao fica
     # nulo e o avaliar.py deixa V2 (prefill ms/token) VAZIO -- nunca estimado.
+    # rota_classificador: o que o no "classificar" do LangGraph decidiu
+    # (simples/complexo, por len(prompt) < 200). NAO confundir com "rota", que
+    # e a rota de produto da pergunta. Sem este campo nunca saberemos como o
+    # roteador dividiu o trafego -- hoje a aula apenas AFIRMA que ele funciona.
+    # E a Fase K, planejada em 29/11 e nunca medida.
+    "rota_classificador": r.get("rota"),
+    "recursos": _recursos,
     "prompt_tokens": r.get("prompt_tokens"),
     # completion_tokens e cached_tokens passaram a existir com a correcao do
     # LangGraph (cliente openai cru + include_usage). Sem estas duas linhas o
@@ -228,7 +311,21 @@ reg = {
     "tokens": r.get("tokens"), "tokens_raciocinio": r.get("tokens_raciocinio", 0),
     "relogio_s": t1 - t0,
     "iniciado_em": datetime.datetime.fromtimestamp(t0).astimezone().isoformat(),
-    "erro": None if r.get("resposta") else "sem resposta do motor",
+    # erro: CLASSE curta, nao texto livre.
+    #
+    # O padrao GenAI do OpenTelemetry exige baixa cardinalidade em error.type,
+    # e a razao vale aqui: a Fase N precisa CONTAR erro por classe depois de
+    # matar um rank, e texto livre nao agrega. As classes sao as que este
+    # arranjo sabe produzir; qualquer outra cai em "outro".
+    #
+    #   sem_resposta  o motor devolveu corpo vazio ou nao-JSON
+    #   timeout       o curl estourou MAXTIME
+    #   vazio         respondeu, mas a resposta e so espaco
+    #
+    # O detalhe em texto, quando houver, vai em erro_detalhe -- que nao entra
+    # em contagem nenhuma.
+    "erro": _classe_erro,
+    "erro_detalhe": _detalhe_erro,
 }
 json.dump(reg, open(it["arquivo_saida"], "w"), ensure_ascii=False, indent=2)
 print("  [%s/%s] %-10s %-8s ttft=%s tps=%s relogio=%ss %s" % (
