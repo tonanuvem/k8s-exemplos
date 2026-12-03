@@ -491,11 +491,80 @@ def p95(xs):
     return round(xs[min(len(xs) - 1, int(round(0.95 * (len(xs) - 1))))], 2) if xs else ""
 
 
+def _comparar(linhas, pasta):
+    """Tabela da corrida atual contra uma medicao de referencia.
+
+    O que se compara e o que SOBREVIVE a troca de instrumento: relogio por
+    item e acerto objetivo. Nao se compara ttft nem tps entre corridas de
+    instrumentos diferentes -- foi exatamente isso que tornou o TTFT da Fase O
+    incomparavel com o da Fase O-b.
+
+    Diferenca de relogio abaixo de 15% nao e marcada: o lab varia sozinho (o
+    primeiro item de cada corrida paga a paginacao do EBS, e o reuso de
+    prefixo depende da ordem).
+    """
+    ref_csv = os.path.join(pasta, "resultados.csv")
+    if not os.path.exists(ref_csv):
+        return ["", "## Contra a referencia", "",
+                f"_nao encontrei `resultados.csv` em `{pasta}`._"]
+    with open(ref_csv, encoding="utf-8") as f:
+        ref = list(csv.DictReader(f))
+
+    def num(v):
+        try:
+            return float(v)
+        except (TypeError, ValueError):
+            return None
+
+    md = ["", "## Contra a medicao de referencia", "",
+          f"Referencia: `{pasta}`. Compara o que sobrevive a troca de",
+          "instrumento -- **relogio por item** e **acerto objetivo**. Diferenca",
+          "de relogio abaixo de 15% conta como igual: o lab varia sozinho.", "",
+          "| pergunta | motor | relogio ref | relogio agora | | Q1 ref | Q1 agora | |",
+          "| :--- | :--- | ---: | ---: | :--- | :---: | :---: | :--- |"]
+    idx = {(r["pergunta_id"], r["motor"]): r for r in ref}
+    iguais = difer = 0
+    for l in sorted(linhas, key=lambda x: (x["motor"], x["pergunta_id"])):
+        r = idx.get((l["pergunta_id"], l["motor"]))
+        if not r:
+            continue
+        ra, rb = num(r.get("V4_relogio_s")), num(l.get("V4_relogio_s"))
+        if ra and rb:
+            d = (rb - ra) / ra * 100.0
+            marca = "igual" if abs(d) < 15 else ("**%+.0f%%**" % d)
+        else:
+            marca = ""
+        qa, qb = r.get("Q1_objetivo", ""), l.get("Q1_objetivo", "")
+        if qa == "" and qb == "":
+            qm = ""
+        elif str(qa) == str(qb):
+            qm = "igual"; iguais += 1
+        else:
+            qm = "**MUDOU**"; difer += 1
+        md.append("| {} | {} | {} s | {} s | {} | {} | {} | {} |".format(
+            l["pergunta_id"], l["motor"],
+            r.get("V4_relogio_s", ""), l.get("V4_relogio_s", ""), marca,
+            qa if qa != "" else "-", qb if qb != "" else "-", qm))
+    md += ["", f"Acerto objetivo: **{iguais} igual(is)**, **{difer} diferente(s)**.", ""]
+    if difer:
+        md += ["Acerto que muda entre duas corridas do MESMO motor com",
+               "`temperature=0` nao e ruido: ou o motor nao e deterministico",
+               "como se supoe, ou alguma coisa do ambiente mudou. Vale olhar a",
+               "resposta crua antes de concluir qualquer coisa.", ""]
+    return md
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--resultados", required=True)
     ap.add_argument("--perguntas", default=os.path.join(os.path.dirname(__file__), "perguntas.json"))
     ap.add_argument("--kubectl", default="kubectl")
+    # --referencia: a medicao de referencia com que comparar. O aluno RODA a
+    # bateria e compara com o que ja foi medido, entao o avaliador tem de
+    # saber fazer essa conta -- senao a comparacao vira "olhar duas tabelas
+    # lado a lado", que e onde o erro de leitura mora.
+    ap.add_argument("--referencia", default=None,
+                    help="pasta de uma medicao anterior, para comparar")
     a = ap.parse_args()
 
     gab = json.load(open(a.perguntas))
@@ -638,6 +707,9 @@ def main():
            f"com nota completa): **{sum(1 for l in linhas if l.get('nota_parcial'))}**"]
     if faltando:
         md += [f"- arquivos sem pergunta no gabarito: {', '.join(faltando)}"]
+
+    if a.referencia:
+        md += _comparar(linhas, a.referencia)
 
     saida = os.path.join(a.resultados, "resultados.md")
     open(saida, "w", encoding="utf-8").write("\n".join(md) + "\n")

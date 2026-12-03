@@ -121,6 +121,10 @@ as seis baterias foram reavaliadas depois. Mexeu em um número.
 API do HuggingFace. Vai no `node5` ou `node6` (os de disco de 80 GB; os
 `node1`–`node4` têm 10 GB e não cabem). Modelado sobre o `17-motor-14b.yaml`.
 
+## 1.11 — `--referencia`: comparar com a medição de referência  ·  **feito**
+
+Consequência direta da decisão 1. Ver a seção das decisões.
+
 ## 1.10 — Fase M, a metade que não precisa de cluster
 
 Metade da Fase M **já está medida**: custo é `nós × relógio`, e as razões
@@ -268,21 +272,108 @@ não deve rodar antes de os números estarem publicados.
 
 ---
 
-# As três decisões que são suas, não minhas
+# As três decisões, respondidas em 02/12
 
-Não são trabalho — são escolhas de desenho de aula que mudam o que vale a pena
-construir no Bloco 1.
+## 1. O aluno **roda** a bateria, e compara com a medição de referência
 
-1. **O aluno roda a bateria ou lê uma já rodada?** Rodar ensina mais e custa
-   15 a 20 min por fase. Ler compara mais fases no mesmo tempo.
-2. **A nota entra na aula?** Ela é defensável para diferença grande e enganosa
-   para diferença pequena. Talvez o indicador de aula deva ser *"acertou a
-   ironia?"* em vez de uma média — e o item 1.6 existe justamente para dar
-   essa granularidade.
-3. **O `gpt-oss-120b` entra como quê?** Medição guardada, vídeo, ou os 46
-   minutos ao vivo como a demonstração que justifica todo o resto.
+Decidido. Cada aluno roda no próprio ambiente e compara com o que já foi
+medido em 30/11 — as sete baterias guardadas viram a **referência** que vai
+junto com o lab.
 
----
+**Consequência, já implementada:** o `avaliar.py` ganhou `--referencia`. Sem
+isso a comparação seria "olhar duas tabelas lado a lado", que é exatamente
+onde o erro de leitura mora. Ele compara o que **sobrevive à troca de
+instrumento** — relógio por item e acerto objetivo — e **não** compara TTFT
+nem tps entre corridas de instrumentos diferentes, que foi o que tornou o
+TTFT da Fase O incomparável com o da O-b. Diferença de relógio abaixo de 15%
+conta como igual, porque o lab varia sozinho.
+
+```
+python3 avaliar.py --resultados ~/resultados-fase-I \
+                   --referencia  llm/faseI/medicoes/2026-11-30-4b
+```
+
+Isso também dá de graça uma coisa que o plano não tinha: **30 réplicas
+independentes** do mesmo experimento, uma por aluno. A dispersão entre alunos
+é um dado que nenhuma corrida nossa produz.
+
+## 2. A nota entra na aula — mas **não como manchete**
+
+A pergunta era "a nota ou o 'acertou a ironia?'". A resposta é que os dois
+têm trabalhos diferentes, e trocar um pelo outro perde.
+
+**O que a nota é.** Média ponderada de cinco indicadores: Q1 acerto objetivo
+(0,35), Q2 gabarito (0,25), Q5 fidelidade ao anexo (0,20), Q4 formato (0,10),
+Q3 não disse o proibido (0,10). Um número por motor por rota.
+
+**Por que ela não serve de manchete**, e são três razões independentes:
+
+1. **Ela mistura coisas de naturezas diferentes.** Acertar o fato (Q1) e
+   obedecer o formato (Q4) entram na mesma média. Um modelo pode subir a nota
+   formatando bem enquanto erra o fato — e foi o que o `1.7B` fez na Fase I:
+   Q4 = 1,0 (formato perfeito) com Q1 = 0,33.
+2. **Com 5 perguntas por rota, uma resposta vale ~20 pontos.** Então 0,82
+   contra 0,84 é empate, e o aluno que lê a tabela sem esse aviso conclui que
+   o `30B-A3B` "ganhou" do `14B`. Não ganhou.
+3. **Ela esconde onde o modelo falhou.** 0,82 não diz se foi a ironia, o
+   formato ou a alucinação.
+
+**Por que "acertou a ironia?" também não basta sozinho.** É uma pergunta só.
+Separa bem (`1.7B` não, `4B` não, `14B` não, `30B` sim, `120b` sim), é
+auditável a olho em cinco segundos, e é ótima como **discriminador** — mas um
+modelo pode acertar a ironia e ser ruim em todo o resto.
+
+**O arranjo que proponho, que não é meio-termo:**
+
+| peça | papel na aula |
+| :--- | :--- |
+| **tabela pergunta por pergunta** | a **manchete**. Já é gerada, e mostra *onde* cada motor falhou |
+| **nota** | resumo, sempre com o `min/med/max` ao lado e com a regra impressa junto: *diferença de uma resposta lê-se como empate* |
+| **"acertou a ironia?"** | o **slide**: uma linha, cinco motores, sim ou não |
+
+E o **item 1.6 do Bloco 1 existe para consertar a razão 2**: com 2 a 3
+critérios por pergunta, o peso de uma resposta cai de ~20 pontos para ~7, e a
+nota passa a suportar comparação mais fina. Sem ele, a nota continua sendo um
+número que só distingue diferença grande — e aí é honesto dizer isso em vez
+de fingir precisão.
+
+## 3. O `gpt-oss-120b`: **não cabe em 10 min**, e os números são medidos
+
+| etapa | medido em 30/11 | evitável? |
+| :--- | ---: | :--- |
+| download de 59,03 GiB | **7 min 49 s** | **não** num lab novo: o `terraform destroy` leva o disco junto |
+| subir os 6 ranks | 15 s | não |
+| **carga do modelo pelos ranks** | **16 min 56 s** | não, e é a maior parcela |
+| bateria, 5 itens, `reasoning_effort: low` | **13 min 0 s** | sim, encurtando a bateria |
+| **total, do zero** | **~38 min** | |
+
+A carga de 16 min 56 s é maior que o download, o que descarta o disco como
+gargalo: 59 GiB em 1.016 s dá 59 MB/s, contra os 141 MB/s que o download
+tirou da internet. O que sobra é a distribuição dos tensores pela rede para
+os seis ranks.
+
+**Três formas de encaixar, em ordem de recomendação:**
+
+**(a) O professor pré-carrega, e a aula vê só a bateria.** Os 25 minutos de
+download e carga rodam antes da aula, desatendidos. A aula vê **13 min** de
+bateria com o motor já no ar. É o melhor uso do tempo de aula e mostra a
+coisa ao vivo.
+
+**(b) Dois itens em vez de cinco: 8 min 30 s, e cabe nos 10.** Medido:
+`pag-01` (prefixo frio) 264 s mais `pag-02` (prefixo quente) 123 s = 6 min
+27 s, mais ~2 min de aquecimento. E **não perde nada**, porque a decisão 1 já
+diz que o aluno compara com a referência — os outros três itens estão
+medidos e guardados. De quebra, esses dois são justamente o par que mostra o
+reuso de prefixo.
+
+**(c) Medição guardada, sem rodar.** A tabela da Fase O e da O-b já responde
+tudo. Custa zero e perde o impacto de ver 59 GiB em seis nós trabalhando.
+
+**O que eu faria:** (b) na aula, com (a) como plano se houver tempo de
+preparação — e deixando claro que o custo real do modelo não é a bateria, são
+os **25 minutos de infraestrutura** que ninguém vê. Esse número é, ele mesmo,
+um resultado: o modelo de 59 GiB cobra meia hora antes de responder a
+primeira pergunta.
 
 # Resumo em uma tabela
 
@@ -298,6 +389,7 @@ construir no Bloco 1.
 | 1.8 | os quatro fluxos do n8n | sem cluster | 1.7 | n8n |
 | 1.9 | manifesto do `gpt-oss-20b` | sem cluster | — | YAML |
 | 1.10 | Fase M, metade do preço | sem cluster | — | planilha |
+| 1.11 | `--referencia` no `avaliar.py` | sem cluster | decisão 1 | **feito** |
 | 2.0 | subir e validar | lab | 1.1–1.6 | 20 min |
 | 2.1 | **Fase S — `gpt-oss-20b`** | lab | 1.9 | 20 min |
 | 2.2 | **Fase J — controle do prefixo** | lab | 2.0 | 15 min |
