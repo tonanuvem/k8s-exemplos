@@ -191,20 +191,34 @@ Faltava o **controle**: `EMBARALHAR=1`, que quebra o agrupamento por anexo.
 > absolutos. No `14B`, onde o prefill domina, a queda será **proporcionalmente
 > maior**.
 
-**Medido** ([`faseJ/README.md`](faseJ/README.md)): o `1.7B` caiu de 153,8 para
-**111,1 itens/hora** — dentro da faixa prevista. Mas o `4B` **não se moveu**
-(71,7 → 71,4), e a previsão de que a queda seria proporcional ao peso do
-prefill está **errada**.
+**Medido** ([`faseJ/README.md`](faseJ/README.md)), os dois braços partindo de
+cache vazio: o `1.7B` caiu de 153,8 para **111,1 itens/hora** — dentro da
+faixa prevista. Mas o `4B` **não se moveu** (72,0 → 71,4), e a previsão de que
+a queda seria proporcional ao peso do prefill está **errada**.
 
 O que decide não é a ordem, é `prefixos distintos × réplicas`. O cache do
 `llama-server` guarda mais de um prefixo, e a bateria tem só **dois** anexos:
-o prefill se paga uma vez por prefixo, em qualquer ordem — a ordem decide só
-*quais* itens pagam. O `4B` tem uma réplica e pagou 2; o `1.7B` tem **duas**,
-cada pod com o seu cache, e pagou 4. Cada um bateu no seu teto exato.
+o prefill se paga uma vez por prefixo **por réplica** — a ordem decide só
+*quais* itens pagam. O `cached_tokens` mede isso nos dois braços:
+
+| motor | réplicas | prefills agrupado | prefills embaralhado | teto |
+| :--- | ---: | ---: | ---: | ---: |
+| `4B`   | 1 | 2 | **2** | 1 × 2 = 2 |
+| `1.7B` | 2 | 2 | **4** | 2 × 2 = 4 |
+
+O `4B` pagou dois nos **dois** braços: embaralhar trocou *quem* paga, não
+*quantos*. O −0,8% não é "quase nada", é exatamente nada com a causa medida.
 
 A lição virou outra, e é mais útil para a aula: **replicar a rota assíncrona
 fragmenta o cache de prefixo**. Duas réplicas do `1.7B` rendem menos que o
 dobro de uma quando os itens compartilham anexo.
+
+E isso **tensiona a recomendação da Fase G** ("uma réplica por nó"), que foi
+medida na rota **síncrona**, onde o prompt tem ~60 tokens e não há prefixo que
+valha reusar. Na assíncrona com anexo compartilhado a conta é outra: escalar
+horizontalmente custa o prefill que cada réplica nova tem de pagar por conta
+própria. Vale como exercício de aula — pedir a previsão ("embaralhar piora,
+certo?"), medir, e descobrir que depende de quantas réplicas a rota tem.
 
 A primeira tentativa, na fila, não valeu: rodou logo depois da Fase I nos
 mesmos `llama-server` e mediu o cache quente — a rodada "de controle" saiu
