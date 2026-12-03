@@ -1,0 +1,41 @@
+{
+  "fase": "I",
+  "pergunta_id": "sin-02",
+  "rota": "sincrona",
+  "anexo": null,
+  "motor": "quatro",
+  "modelo": "Qwen3-4B",
+  "topologia": "1 no",
+  "resposta": "90 minutos.",
+  "raciocinio": "",
+  "rota_classificador": "simples",
+  "recursos": {
+    "amostras": 28,
+    "pico": {
+      "motor-4b-84556ff98-fzjnc": {
+        "cpu_m": 485,
+        "mem_mi": 4068
+      },
+      "motor-rapido-7bc78cfd6b-6fwk6": {
+        "cpu_m": 159,
+        "mem_mi": 2506
+      },
+      "langgraph-4b-6fd5f5ccc7-njmxn": {
+        "cpu_m": 5,
+        "mem_mi": 102
+      }
+    }
+  },
+  "prompt_tokens": 37,
+  "completion_tokens": 5,
+  "cached_tokens": 0,
+  "ttfa_s": 3.42,
+  "ttft_s": 3.42,
+  "tps": 2.72,
+  "tokens": 4,
+  "tokens_raciocinio": 0,
+  "relogio_s": 7,
+  "iniciado_em": "2026-12-03T18:29:25+00:00",
+  "erro": null,
+  "erro_detalhe": null
+}

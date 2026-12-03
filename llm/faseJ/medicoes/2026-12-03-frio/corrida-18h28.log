@@ -1,0 +1,200 @@
+
+######## esfriando: motor-rapido e motor-4b a zero -- 2026-12-03T18:28:33Z
+deployment.apps/motor-rapido scaled
+deployment.apps/motor-4b scaled
+  pods de rapido/4b restantes: 0
+deployment.apps/motor-rapido scaled
+deployment.apps/motor-4b scaled
+
+######## motores no ar com cache VAZIO -- 2026-12-03T18:29:10Z
+
+######## BRACO A -- cache frio + AGRUPADO -- 2026-12-03T18:29:10Z
+bateria montada: 20 itens  (ordem: agrupada por anexo)
+aquecendo quatro (paginar o modelo do EBS)...
+  [?/?] sin-01     quatro   ttft=3.758 tps=1.84 relogio=7s 
+  [?/?] sin-02     quatro   ttft=3.42 tps=2.72 relogio=7s 
+  [?/?] sin-03     quatro   ttft=3.418 tps=3.52 relogio=14s 
+  [?/?] sin-04     quatro   ttft=5.033 tps=2.43 relogio=9s 
+  [?/?] sin-05     quatro   ttft=3.92 tps=3.47 relogio=26s 
+  [?/?] pag-01     quatro   ttft=64.975 tps=2.84 relogio=82s 
+  [?/?] pag-02     quatro   ttft=9.345 tps=2.78 relogio=37s 
+  [?/?] pag-03     quatro   ttft=5.701 tps=2.83 relogio=27s 
+  [?/?] pag-04     quatro   ttft=57.222 tps=2.9 relogio=77s 
+  [?/?] pag-05     quatro   ttft=5.144 tps=2.95 relogio=27s 
+aquecendo rapido (paginar o modelo do EBS)...
+  [?/?] sin-01     rapido   ttft=1.469 tps=3.88 relogio=4s 
+  [?/?] sin-02     rapido   ttft=1.324 tps=6.31 relogio=5s 
+  [?/?] sin-03     rapido   ttft=1.337 tps=7.98 relogio=7s 
+  [?/?] sin-04     rapido   ttft=1.935 tps=4.27 relogio=5s 
+  [?/?] sin-05     rapido   ttft=1.527 tps=7.75 relogio=7s 
+  [?/?] pag-01     rapido   ttft=24.858 tps=6.4 relogio=35s 
+  [?/?] pag-02     rapido   ttft=3.532 tps=6.31 relogio=21s 
+  [?/?] pag-03     rapido   ttft=2.217 tps=6.28 relogio=12s 
+  [?/?] pag-04     rapido   ttft=21.943 tps=6.53 relogio=33s 
+  [?/?] pag-05     rapido   ttft=2.044 tps=6.67 relogio=16s 
+
+pronto. 20 itens em /home/ec2-user/resultados-fase-I-frio
+agora: python3 ./avaliar.py --resultados /home/ec2-user/resultados-fase-I-frio
+
+######## braco A medido -- 2026-12-03T18:37:02Z
+
+######## avaliando o braco A (agrupado), que grava o resultados.csv dele -- 2026-12-03T18:37:02Z
+
+escrito: resultados.csv, resultados.md, consolidado.jsonl em /home/ec2-user/resultados-fase-I-frio
+# Fase I -- indicadores
+
+20 respostas avaliadas, 2 motores, 2 rota(s).
+Campo vazio = nao avaliado. Nunca preenchido por conta.
+
+## Rota sincrona (chatbot) -- o usuario espera
+
+SLA proposto: TTFT <= 5 s e p95 do relogio <= 30 s.
+
+| motor | n | V1 TTFT | V2 prefill | V3 tok/s | V4 relogio | V4 min/med/max | V7 p95 | V9 raciocinio | SLA |
+| :--- | ---: | ---: | ---: | ---: | ---: | :---: | ---: | ---: | :--- |
+| quatro | 5 | 3.91 s | 91.94 ms/tok | 2.8 | 12.6 s | 7 / 9 / 26 | 26 s | 0.0% | ok |
+| rapido | 5 | 1.52 s | 35.74 ms/tok | 6.04 | 5.6 s | 4 / 5 / 7 | 7 s | 0.0% | ok |
+
+## Rota assincrona (triagem) -- ninguem espera
+
+TTFT nao entra: medir o primeiro token numa rota em que a resposta
+chega depois e medir o que nao importa. O que decide e vazao.
+
+| motor | n | V4 relogio por item | **itens/hora** | V4 min/med/max | V5 camada | V9 raciocinio |
+| :--- | ---: | ---: | ---: | :---: | ---: | ---: |
+| quatro | 5 | 50 s | **72.0** | 27 / 37 / 82 | 2.05 s | 0.0% |
+| rapido | 5 | 23.4 s | **153.8** | 12 / 21 / 35 | 2.81 s | 0.0% |
+
+## Qualidade
+
+| motor | rota | n | Q1 objetivo | Q2 gabarito | Q3 sem erro | Q4 formato | Q5 fidelidade | mordeu armadilha | Q6 saudavel | **nota** | **criterios** |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| quatro | sincrona | 5 | 1 | 0.5 | 1 | 1 |  |  | 1 | **0.89** | **0.9** |
+| quatro | assincrona | 5 | 0.67 | 1 | 1 | 1 | 3.5 | 0 | 1 | **0.82** | **0.9** |
+| rapido | sincrona | 5 | 0.33 | 0.0 | 1 | 1 |  |  | 1 | **0.52** | **0.6** |
+| rapido | assincrona | 5 | 0.33 | 1 | 0.67 | 1 | 3.5 | 0 | 1 | **0.71** | **0.73** |
+
+### Pergunta por pergunta (Q1 objetivo)
+
+| pergunta | mecanismo | quatro | rapido |
+| :--- | :--- | ---: | ---: |
+| pag-01 | resposta_exata | acertou | errou |
+| pag-02 | rotulos | errou 3/6 | errou 2/6 |
+| pag-03 |  | sem Q1 | sem Q1 |
+| pag-04 | rotulos | acertou 4/4 | acertou 4/4 |
+| pag-05 |  | sem Q1 | sem Q1 |
+| sin-01 | resposta_exata | acertou | acertou |
+| sin-02 | resposta_exata | acertou | errou |
+| sin-03 |  | sem Q1 | sem Q1 |
+| sin-04 | resposta_exata | acertou | errou |
+| sin-05 |  | sem Q1 | sem Q1 |
+
+Com 5 perguntas por rota, UMA resposta vale 20 pontos: esta bateria
+detecta diferenca grande e NAO ordena modelos proximos. Diferenca de
+uma pergunta le-se como empate.
+
+
+## Guardas
+
+- respostas com raciocinio VAZADO PARA O TEXTO (deveria ser 0): **0**
+- respostas com erro registrado: **0**
+- Q1 nao avaliado (mecanismo existe mas nao deu para rodar): **0**
+- notas PARCIAIS (faltou um indicador aplicavel, nao comparaveis com nota completa): **0**
+
+######## avaliando B (embaralhado) CONTRA A (agrupado), os dois frios -- 2026-12-03T18:37:02Z
+
+escrito: resultados.csv, resultados.md, consolidado.jsonl em /home/ec2-user/resultados-fase-J-frio
+# Fase I -- indicadores
+
+20 respostas avaliadas, 2 motores, 2 rota(s).
+Campo vazio = nao avaliado. Nunca preenchido por conta.
+
+## Rota sincrona (chatbot) -- o usuario espera
+
+SLA proposto: TTFT <= 5 s e p95 do relogio <= 30 s.
+
+| motor | n | V1 TTFT | V2 prefill | V3 tok/s | V4 relogio | V4 min/med/max | V7 p95 | V9 raciocinio | SLA |
+| :--- | ---: | ---: | ---: | ---: | ---: | :---: | ---: | ---: | :--- |
+| quatro | 5 | 3.96 s | 93.22 ms/tok | 2.76 | 12.8 s | 7 / 9 / 25 | 25 s | 0.0% | ok |
+| rapido | 5 | 1.57 s | 36.84 ms/tok | 6.34 | 5.8 s | 5 / 5 / 8 | 8 s | 0.0% | ok |
+
+## Rota assincrona (triagem) -- ninguem espera
+
+TTFT nao entra: medir o primeiro token numa rota em que a resposta
+chega depois e medir o que nao importa. O que decide e vazao.
+
+| motor | n | V4 relogio por item | **itens/hora** | V4 min/med/max | V5 camada | V9 raciocinio |
+| :--- | ---: | ---: | ---: | :---: | ---: | ---: |
+| quatro | 5 | 50.4 s | **71.4** | 23 / 28 / 96 | 2.47 s | 0.0% |
+| rapido | 5 | 32.4 s | **111.1** | 14 / 35 / 43 | 2.71 s | 0.0% |
+
+## Qualidade
+
+| motor | rota | n | Q1 objetivo | Q2 gabarito | Q3 sem erro | Q4 formato | Q5 fidelidade | mordeu armadilha | Q6 saudavel | **nota** | **criterios** |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| quatro | sincrona | 5 | 1 | 0.5 | 1 | 1 |  |  | 1 | **0.89** | **0.9** |
+| quatro | assincrona | 5 | 0.67 | 1 | 1 | 1 | 3.5 | 0 | 1 | **0.82** | **0.9** |
+| rapido | sincrona | 5 | 0.33 | 0.0 | 1 | 1 |  |  | 1 | **0.52** | **0.6** |
+| rapido | assincrona | 5 | 0.33 | 1 | 0.67 | 0.8 | 3.5 | 0 | 1 | **0.66** | **0.73** |
+
+### Pergunta por pergunta (Q1 objetivo)
+
+| pergunta | mecanismo | quatro | rapido |
+| :--- | :--- | ---: | ---: |
+| pag-01 | resposta_exata | acertou | errou |
+| pag-02 | rotulos | errou 3/6 | errou 2/6 |
+| pag-03 |  | sem Q1 | sem Q1 |
+| pag-04 | rotulos | acertou 4/4 | acertou 4/4 |
+| pag-05 |  | sem Q1 | sem Q1 |
+| sin-01 | resposta_exata | acertou | acertou |
+| sin-02 | resposta_exata | acertou | errou |
+| sin-03 |  | sem Q1 | sem Q1 |
+| sin-04 | resposta_exata | acertou | errou |
+| sin-05 |  | sem Q1 | sem Q1 |
+
+Com 5 perguntas por rota, UMA resposta vale 20 pontos: esta bateria
+detecta diferenca grande e NAO ordena modelos proximos. Diferenca de
+uma pergunta le-se como empate.
+
+
+## Guardas
+
+- respostas com raciocinio VAZADO PARA O TEXTO (deveria ser 0): **0**
+- respostas com erro registrado: **0**
+- Q1 nao avaliado (mecanismo existe mas nao deu para rodar): **0**
+- notas PARCIAIS (faltou um indicador aplicavel, nao comparaveis com nota completa): **0**
+
+## Contra a medicao de referencia
+
+Referencia: `/home/ec2-user/resultados-fase-I-frio`. Compara o que sobrevive a troca de
+instrumento -- **relogio por item** e **acerto objetivo**. Diferenca
+de relogio abaixo de 15% **ou** de 2 s conta como igual: o lab varia
+sozinho, e 2 s e a resolucao do relogio (gravado em segundos).
+
+| pergunta | motor | relogio ref | relogio agora | | Q1 ref | Q1 agora | |
+| :--- | :--- | ---: | ---: | :--- | :---: | :---: | :--- |
+| pag-01 | quatro | 82 s | 26 s | **-68%** | 1 | 1 | igual |
+| pag-02 | quatro | 37 s | 96 s | **+159%** | 0 | 0 | igual |
+| pag-03 | quatro | 27 s | 23 s | igual | - | - |  |
+| pag-04 | quatro | 77 s | 79 s | igual | 1 | 1 | igual |
+| pag-05 | quatro | 27 s | 28 s | igual | - | - |  |
+| sin-01 | quatro | 7 s | 7 s | igual | 1 | 1 | igual |
+| sin-02 | quatro | 7 s | 8 s | igual | 1 | 1 | igual |
+| sin-03 | quatro | 14 s | 15 s | igual | - | - |  |
+| sin-04 | quatro | 9 s | 9 s | igual | 1 | 1 | igual |
+| sin-05 | quatro | 26 s | 25 s | igual | - | - |  |
+| pag-01 | rapido | 35 s | 14 s | **-60%** | 0 | 0 | igual |
+| pag-02 | rapido | 21 s | 43 s | **+105%** | 0 | 0 | igual |
+| pag-03 | rapido | 12 s | 35 s | **+192%** | - | - |  |
+| pag-04 | rapido | 33 s | 33 s | igual | 1 | 1 | igual |
+| pag-05 | rapido | 16 s | 37 s | **+131%** | - | - |  |
+| sin-01 | rapido | 4 s | 5 s | igual | 1 | 1 | igual |
+| sin-02 | rapido | 5 s | 5 s | igual | 0 | 0 | igual |
+| sin-03 | rapido | 7 s | 8 s | igual | - | - |  |
+| sin-04 | rapido | 5 s | 5 s | igual | 0 | 0 | igual |
+| sin-05 | rapido | 7 s | 6 s | igual | - | - |  |
+
+Acerto objetivo: **12 igual(is)**, **0 diferente(s)**.
+
+
+######## TERMINOU -- 2026-12-03T18:37:02Z
