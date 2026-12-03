@@ -1,0 +1,27 @@
+[
+  {
+    "fase": "producao",
+    "pergunta_id": "chat-20261203T191620",
+    "rota": "sincrona",
+    "anexo": null,
+    "motor": "rapido",
+    "modelo": "qwen3-1.7b",
+    "topologia": "replicas, 1 por no",
+    "pergunta": "Quanto e 15% de 80?",
+    "resposta": "Vamos calcular 15% de 80.\n\n1. Converta 15% para uma fração:\n   $$\n   15\\% = \\frac{15}{100} = \\frac{3}{20}\n   $$\n\n2. Multiplique 80 por $\\frac{3}{20}$:\n   $$\n   80 \\times \\frac{3}{20} = \\frac{80 \\times 3}{20} = \\frac{240}{20} = 12\n   $$\n\nPortanto, **15% de 80 é 12**.",
+    "raciocinio": "",
+    "prompt_tokens": 28,
+    "completion_tokens": 143,
+    "cached_tokens": 0,
+    "ttft_s": 1.065,
+    "ttfa_s": 1.065,
+    "tps": 8.29,
+    "tokens": 142,
+    "tokens_raciocinio": 0,
+    "relogio_s": 19.42,
+    "iniciado_em": "2026-12-03T19:16:20.769276",
+    "erro": null,
+    "erro_detalhe": "",
+    "_arquivo": "/models/rotas/resultados/sincrona/chat-20261203T191620-rapido.json"
+  }
+]

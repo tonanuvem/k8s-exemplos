@@ -1,0 +1,23 @@
+[
+  {
+    "fase": "producao",
+    "pergunta_id": "tri-1796325213061",
+    "rota": "assincrona",
+    "motor": "esperto",
+    "modelo": "Qwen3-30B-A3B",
+    "topologia": "TP (distributed-llama), 4 nos",
+    "resposta": "",
+    "raciocinio": "",
+    "prompt_tokens": null,
+    "ttft_s": null,
+    "tps": null,
+    "tokens": null,
+    "tokens_raciocinio": 0,
+    "relogio_s": 1.731,
+    "lead_time_s": 19.081,
+    "enfileirado_em": "2026-12-03T19:13:33.061313+00:00",
+    "erro": "sem resposta do motor",
+    "_arquivo": "/models/rotas/resultados/assincrona/tri-1796325213061.json",
+    "_na_fila": "/models/rotas/fila/tri-1796325213061.json"
+  }
+]
