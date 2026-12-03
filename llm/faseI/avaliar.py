@@ -560,6 +560,14 @@ def _comparar(linhas, pasta):
     Diferenca de relogio abaixo de 15% nao e marcada: o lab varia sozinho (o
     primeiro item de cada corrida paga a paginacao do EBS, e o reuso de
     prefixo depende da ordem).
+
+    E ha um PISO ABSOLUTO de 2 s, alem dos 15%. O relogio e gravado em
+    segundos inteiros, entao duas corridas identicas podem diferir em 1 s por
+    arredondamento de cada lado -- 2 s no total. Num item de 4 s isso da 50%,
+    e o limiar percentual sozinho marcava **+50%** onde nao havia diferenca
+    nenhuma: so a resolucao do instrumento. Os itens sincronos da bateria
+    gastam 3 a 7 s, ou seja, a maioria caia nessa faixa. Para ser marcada,
+    a diferenca tem de passar dos 15% E dos 2 s.
     """
     ref_csv = os.path.join(pasta, "resultados.csv")
     if not os.path.exists(ref_csv):
@@ -577,7 +585,8 @@ def _comparar(linhas, pasta):
     md = ["", "## Contra a medicao de referencia", "",
           f"Referencia: `{pasta}`. Compara o que sobrevive a troca de",
           "instrumento -- **relogio por item** e **acerto objetivo**. Diferenca",
-          "de relogio abaixo de 15% conta como igual: o lab varia sozinho.", "",
+          "de relogio abaixo de 15% **ou** de 2 s conta como igual: o lab varia",
+          "sozinho, e 2 s e a resolucao do relogio (gravado em segundos).", "",
           "| pergunta | motor | relogio ref | relogio agora | | Q1 ref | Q1 agora | |",
           "| :--- | :--- | ---: | ---: | :--- | :---: | :---: | :--- |"]
     idx = {(r["pergunta_id"], r["motor"]): r for r in ref}
@@ -589,7 +598,11 @@ def _comparar(linhas, pasta):
         ra, rb = num(r.get("V4_relogio_s")), num(l.get("V4_relogio_s"))
         if ra and rb:
             d = (rb - ra) / ra * 100.0
-            marca = "igual" if abs(d) < 15 else ("**%+.0f%%**" % d)
+            # Os dois criterios juntos: 15% E 2 s. Ver a docstring.
+            if abs(d) < 15 or abs(rb - ra) < 2:
+                marca = "igual"
+            else:
+                marca = "**%+.0f%%**" % d
         else:
             marca = ""
         qa, qb = r.get("Q1_objetivo", ""), l.get("Q1_objetivo", "")
