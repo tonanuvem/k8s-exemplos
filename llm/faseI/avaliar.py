@@ -305,8 +305,55 @@ def avaliar(res, perg, kubectl):
         "V1_ttft_s": res.get("ttft_s"), "V3_tps": res.get("tps"),
         "V4_relogio_s": res.get("relogio_s"),
         "erro": res.get("erro") or "",
-        "raciocinio_vazou": 1 if (res.get("tokens_raciocinio") or 0) > 0 else 0,
+        # RACIOCINIO: indicador, nao guarda.
+        #
+        # Ate 30/11 este campo era so "vazou?", 1 se houvesse qualquer token de
+        # raciocinio. Fazia sentido quando todo motor era Qwen3 com
+        # enable_thinking=False. A Fase O derrubou: no gpt-oss-120b, 281 dos
+        # 336 tokens gerados num item eram raciocinio -- 74%, e o /no_think nao
+        # o impede porque e convencao do Qwen. Nao e anomalia a zerar: e a
+        # maior parte do custo de geracao daquele motor.
+        #
+        # Entao agora sao dois campos com papeis diferentes:
+        #   tokens_raciocinio  quanto foi gerado e descartado  (INDICADOR)
+        #   raciocinio_vazou   o raciocinio apareceu na RESPOSTA  (guarda)
+        #
+        # A guarda continua existindo e continua tendo de ser zero, mas agora
+        # mede a coisa certa: contaminacao do texto visivel, nao a existencia
+        # de raciocinio. Detectada pelos marcadores que os modelos usam.
+        "tokens_raciocinio": res.get("tokens_raciocinio"),
+        "raciocinio_vazou": 1 if any(
+            marca in alvo for marca in ("<think>", "</think>", "<|channel|>",
+                                        "analysis<|message|>")) else 0,
     }
+    # V9 -- a fatia da geracao que foi raciocinio invisivel. Vazio quando o
+    # motor nao raciocina (Qwen3 com thinking desligado da 0, nao vazio).
+    #
+    # ZERO MEDIDO x ZERO POR INSTRUMENTO QUEBRADO -- a distincao importa.
+    #
+    # Ate 30/11 o LangGraph DESCARTAVA o reasoning_content (o langchain-openai
+    # nao o mapeava), entao todo registro antigo traz tokens_raciocinio=0. Na
+    # Fase O isso e FALSO: o motor gerou 116 tokens de raciocinio no pag-01 e
+    # o registro diz 0. Publicar "0,0%" ali seria preencher por conta, que e
+    # exatamente o que a regra deste projeto proibe.
+    #
+    # O marcador de que a captura existia e o prompt_tokens: ele e o raciocinio
+    # chegaram na MESMA correcao do LangGraph (a troca do cliente HTTP), e
+    # antes dela o prompt_tokens vinha nulo em toda fase. Nao serve o
+    # completion_tokens, que so entrou no registro do bateria.sh DEPOIS, ja
+    # na Fase Q -- usa-lo deixaria a Fase O-b vazia tendo ela medido 27%.
+    #
+    # Consequencia, e ela e correta: nas fases anteriores a correcao o V9 fica
+    # vazio TAMBEM nos motores Qwen, onde o raciocinio estava desligado. Que
+    # ele seria zero ali e inferencia nossa, nao medicao -- e inferencia nao
+    # entra em celula de tabela neste projeto.
+    _rac, _vis = res.get("tokens_raciocinio"), res.get("tokens")
+    _capturava = res.get("prompt_tokens") is not None
+    if (_capturava and isinstance(_rac, (int, float))
+            and isinstance(_vis, (int, float)) and (_rac + _vis)):
+        linha["V9_raciocinio_pct"] = round(100.0 * _rac / (_rac + _vis), 1)
+    else:
+        linha["V9_raciocinio_pct"] = ""
     pt, ttft = res.get("prompt_tokens"), res.get("ttft_s")
     linha["V2_prefill_ms_tok"] = round(ttft * 1000.0 / pt, 1) if pt and ttft else ""
     tok, tps, rel = res.get("tokens"), res.get("tps"), res.get("relogio_s")
@@ -423,6 +470,22 @@ def pior(xs):
     return round(max(xs), 2) if xs else ""
 
 
+def faixa(xs):
+    """min-mediana-max, para publicar DISTRIBUICAO ao lado da media.
+
+    Com n=5 um histograma seria teatro, mas a media ja escondeu duas coisas
+    num unico dia: o tps do 1,7B caiu de 5,66 para 4,52 por causa de UMA
+    resposta de 1 token, e o TTFT do 4B "saiu do SLA" por causa do PRIMEIRO
+    item, que pagava a paginacao do EBS. Nos dois casos a media escondeu e a
+    inspecao item a item revelou. Tres numeros a mais por linha resolvem.
+    """
+    xs = sorted(x for x in xs if isinstance(x, (int, float)))
+    if not xs:
+        return ""
+    return "%g / %g / %g" % (round(xs[0], 2), round(statistics.median(xs), 2),
+                             round(xs[-1], 2))
+
+
 def p95(xs):
     xs = sorted(x for x in xs if isinstance(x, (int, float)))
     return round(xs[min(len(xs) - 1, int(round(0.95 * (len(xs) - 1))))], 2) if xs else ""
@@ -488,8 +551,9 @@ def main():
     if "sincrona" in rotas:
         md += ["## Rota sincrona (chatbot) -- o usuario espera", "",
                "SLA proposto: TTFT <= 5 s e p95 do relogio <= 30 s.", "",
-               "| motor | n | V1 TTFT | V2 prefill | V3 tok/s | V4 relogio | V7 pior | V7 p95 | SLA |",
-               "| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |"]
+               "| motor | n | V1 TTFT | V2 prefill | V3 tok/s | V4 relogio | "
+               "V4 min/med/max | V7 p95 | V9 raciocinio | SLA |",
+               "| :--- | ---: | ---: | ---: | ---: | ---: | :---: | ---: | ---: | :--- |"]
         for m in motores:
             g = [l for l in linhas if l["motor"] == m and l["rota"] == "sincrona"]
             if not g:
@@ -498,16 +562,19 @@ def main():
             ttft, pp = media([l["V1_ttft_s"] for l in g]), p95(rel)
             ok = ("ok" if (isinstance(ttft, (int, float)) and ttft <= 5
                            and isinstance(pp, (int, float)) and pp <= 30) else "fora")
-            md.append("| {} | {} | {} s | {} ms/tok | {} | {} s | {} s | {} s | {} |".format(
+            rac = media([l["V9_raciocinio_pct"] for l in g])
+            md.append("| {} | {} | {} s | {} ms/tok | {} | {} s | {} | {} s | {} | {} |".format(
                 m, len(g), ttft, media([l["V2_prefill_ms_tok"] for l in g]),
-                media([l["V3_tps"] for l in g]), media(rel), pior(rel), pp, ok))
+                media([l["V3_tps"] for l in g]), media(rel), faixa(rel), pp,
+                (str(rac) + "%") if rac != "" else "", ok))
 
     if "assincrona" in rotas:
         md += ["", "## Rota assincrona (triagem) -- ninguem espera", "",
                "TTFT nao entra: medir o primeiro token numa rota em que a resposta",
                "chega depois e medir o que nao importa. O que decide e vazao.", "",
-               "| motor | n | V4 relogio por item | **itens/hora** | pior item | V5 camada |",
-               "| :--- | ---: | ---: | ---: | ---: | ---: |"]
+               "| motor | n | V4 relogio por item | **itens/hora** | "
+               "V4 min/med/max | V5 camada | V9 raciocinio |",
+               "| :--- | ---: | ---: | ---: | :---: | ---: | ---: |"]
         for m in motores:
             g = [l for l in linhas if l["motor"] == m and l["rota"] == "assincrona"]
             if not g:
@@ -515,8 +582,11 @@ def main():
             rel = [l["V4_relogio_s"] for l in g]
             mrel = media(rel)
             iph = round(3600.0 / mrel, 1) if isinstance(mrel, (int, float)) and mrel else ""
-            md.append("| {} | {} | {} s | **{}** | {} s | {} s |".format(
-                m, len(g), mrel, iph, pior(rel), media([l["V5_camada_s"] for l in g])))
+            rac = media([l["V9_raciocinio_pct"] for l in g])
+            md.append("| {} | {} | {} s | **{}** | {} | {} s | {} |".format(
+                m, len(g), mrel, iph, faixa(rel),
+                media([l["V5_camada_s"] for l in g]),
+                (str(rac) + "%") if rac != "" else ""))
 
     md += ["", "## Qualidade", "",
            "| motor | rota | n | Q1 objetivo | Q2 gabarito | Q3 sem erro | Q4 formato | Q5 fidelidade | mordeu armadilha | Q6 saudavel | **nota** |",
@@ -558,8 +628,9 @@ def main():
     vazou = [l for l in linhas if l["raciocinio_vazou"]]
     erros = [l for l in linhas if l["erro"]]
     md += ["", "## Guardas", "",
-           f"- respostas com raciocinio vazado (deveria ser 0): **{len(vazou)}**"
-           + (" -- essas linhas mediram raciocinio invisivel, nao prefill" if vazou else ""),
+           f"- respostas com raciocinio VAZADO PARA O TEXTO (deveria ser 0): "
+           f"**{len(vazou)}**"
+           + (" -- marcador de raciocinio apareceu na resposta visivel" if vazou else ""),
            f"- respostas com erro registrado: **{len(erros)}**",
            f"- Q1 nao avaliado (mecanismo existe mas nao deu para rodar): "
            f"**{sum(1 for l in linhas if l['Q1_mecanismo'] and l['Q1_objetivo'] == '')}**",

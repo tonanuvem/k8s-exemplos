@@ -7,22 +7,22 @@ Campo vazio = nao avaliado. Nunca preenchido por conta.
 
 SLA proposto: TTFT <= 5 s e p95 do relogio <= 30 s.
 
-| motor | n | V1 TTFT | V2 prefill | V3 tok/s | V4 relogio | V7 pior | V7 p95 | SLA |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
-| esperto | 5 | 5.29 s |  ms/tok | 3.85 | 11.2 s | 23 s | 23 s | fora |
-| quatro | 5 | 3.88 s |  ms/tok | 2.89 | 12.2 s | 24 s | 24 s | ok |
-| rapido | 5 | 1.5 s |  ms/tok | 6.39 | 5 s | 7 s | 7 s | ok |
+| motor | n | V1 TTFT | V2 prefill | V3 tok/s | V4 relogio | V4 min/med/max | V7 p95 | V9 raciocinio | SLA |
+| :--- | ---: | ---: | ---: | ---: | ---: | :---: | ---: | ---: | :--- |
+| esperto | 5 | 5.29 s |  ms/tok | 3.85 | 11.2 s | 7 / 9 / 23 | 23 s |  | fora |
+| quatro | 5 | 3.88 s |  ms/tok | 2.89 | 12.2 s | 7 / 9 / 24 | 24 s |  | ok |
+| rapido | 5 | 1.5 s |  ms/tok | 6.39 | 5 s | 4 / 4 / 7 | 7 s |  | ok |
 
 ## Rota assincrona (triagem) -- ninguem espera
 
 TTFT nao entra: medir o primeiro token numa rota em que a resposta
 chega depois e medir o que nao importa. O que decide e vazao.
 
-| motor | n | V4 relogio por item | **itens/hora** | pior item | V5 camada |
-| :--- | ---: | ---: | ---: | ---: | ---: |
-| esperto | 5 | 115.8 s | **31.1** | 131 s | 2.15 s |
-| quatro | 5 | 49.4 s | **72.9** | 81 s | 2.21 s |
-| rapido | 5 | 23 s | **156.5** | 35 s | 2.53 s |
+| motor | n | V4 relogio por item | **itens/hora** | V4 min/med/max | V5 camada | V9 raciocinio |
+| :--- | ---: | ---: | ---: | :---: | ---: | ---: |
+| esperto | 5 | 115.8 s | **31.1** | 105 / 116 / 131 | 2.15 s |  |
+| quatro | 5 | 49.4 s | **72.9** | 27 / 36 / 81 | 2.21 s |  |
+| rapido | 5 | 23 s | **156.5** | 12 / 21 / 35 | 2.53 s |  |
 
 ## Qualidade
 
@@ -57,7 +57,7 @@ uma pergunta le-se como empate.
 
 ## Guardas
 
-- respostas com raciocinio vazado (deveria ser 0): **0**
+- respostas com raciocinio VAZADO PARA O TEXTO (deveria ser 0): **0**
 - respostas com erro registrado: **0**
 - Q1 nao avaliado (mecanismo existe mas nao deu para rodar): **0**
 - notas PARCIAIS (faltou um indicador aplicavel, nao comparaveis com nota completa): **0**

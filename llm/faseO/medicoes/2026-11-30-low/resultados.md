@@ -9,9 +9,9 @@ Campo vazio = nao avaliado. Nunca preenchido por conta.
 TTFT nao entra: medir o primeiro token numa rota em que a resposta
 chega depois e medir o que nao importa. O que decide e vazao.
 
-| motor | n | V4 relogio por item | **itens/hora** | pior item | V5 camada |
-| :--- | ---: | ---: | ---: | ---: | ---: |
-| teto | 5 | 155.8 s | **23.1** | 264 s | 19.31 s |
+| motor | n | V4 relogio por item | **itens/hora** | V4 min/med/max | V5 camada | V9 raciocinio |
+| :--- | ---: | ---: | ---: | :---: | ---: | ---: |
+| teto | 5 | 155.8 s | **23.1** | 55 / 123 / 264 | 19.31 s | 27.24% |
 
 ## Qualidade
 
@@ -36,7 +36,7 @@ uma pergunta le-se como empate.
 
 ## Guardas
 
-- respostas com raciocinio vazado (deveria ser 0): **5** -- essas linhas mediram raciocinio invisivel, nao prefill
+- respostas com raciocinio VAZADO PARA O TEXTO (deveria ser 0): **0**
 - respostas com erro registrado: **0**
 - Q1 nao avaliado (mecanismo existe mas nao deu para rodar): **0**
 - notas PARCIAIS (faltou um indicador aplicavel, nao comparaveis com nota completa): **0**

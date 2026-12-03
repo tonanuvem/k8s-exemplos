@@ -7,9 +7,9 @@ Campo vazio = nao avaliado. Nunca preenchido por conta.
 
 SLA proposto: TTFT <= 5 s e p95 do relogio <= 30 s.
 
-| motor | n | V1 TTFT | V2 prefill | V3 tok/s | V4 relogio | V7 pior | V7 p95 | SLA |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
-| rag_rapido | 3 | 5.21 s | 27.2 ms/tok | 6.91 | 9.67 s | 12 s | 12 s | fora |
+| motor | n | V1 TTFT | V2 prefill | V3 tok/s | V4 relogio | V4 min/med/max | V7 p95 | V9 raciocinio | SLA |
+| :--- | ---: | ---: | ---: | ---: | ---: | :---: | ---: | ---: | :--- |
+| rag_rapido | 3 | 5.21 s | 27.2 ms/tok | 6.91 | 9.67 s | 8 / 9 / 12 | 12 s | 0.0% | fora |
 
 ## Qualidade
 
@@ -32,7 +32,7 @@ uma pergunta le-se como empate.
 
 ## Guardas
 
-- respostas com raciocinio vazado (deveria ser 0): **0**
+- respostas com raciocinio VAZADO PARA O TEXTO (deveria ser 0): **0**
 - respostas com erro registrado: **0**
 - Q1 nao avaliado (mecanismo existe mas nao deu para rodar): **0**
 - notas PARCIAIS (faltou um indicador aplicavel, nao comparaveis com nota completa): **0**

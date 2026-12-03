@@ -1,7 +1,7 @@
-pergunta_id,rota,familia,motor,modelo,prompt_tokens,tokens,V1_ttft_s,V3_tps,V4_relogio_s,erro,raciocinio_vazou,V2_prefill_ms_tok,V5_camada_s,Q2_gabarito,Q3_sem_erro,Q4_formato,Q1_objetivo,Q1_mecanismo,Q1_motivo,Q1_detalhe,yaml_checagens,Q5_fidelidade,Q5_max,Q5_mordeu_armadilha,Q6_saudavel,nota,nota_parcial
-pag-01,assincrona,regra_de_triagem,teto,gpt-oss-120b,,32,296.927,1.75,317,,0,,1.787,1,1,1,1,resposta_exata,,,,,,,1,1.0,0
-pag-02,assincrona,rotulagem,teto,gpt-oss-120b,,55,184.342,1.71,219,,0,,2.494,,,1,1,rotulos,,6/6,,,,,1,1.0,0
-pag-03,assincrona,resumo_fiel,teto,gpt-oss-120b,,71,82.042,1.78,124,,0,,2.07,,1,1,,,,,,3,4,0,1,0.875,0
-pag-04,assincrona,extracao,teto,gpt-oss-120b,,46,281.07,1.77,310,,0,,2.941,,,1,1,rotulos,,4/4,,,,,1,1.0,0
-pag-05,assincrona,resumo_fiel,teto,gpt-oss-120b,,52,89.39,1.78,121,,0,,2.397,,1,1,,,,,,4,4,0,1,1.0,0
-sin-05,sincrona,nao_inventar,teto,gpt-oss-120b,,41,59.408,1.9,83,,0,,2.013,0,1,1,,,,,,,,,1,0.444,0
+pergunta_id,rota,familia,motor,modelo,prompt_tokens,tokens,V1_ttft_s,V3_tps,V4_relogio_s,erro,tokens_raciocinio,raciocinio_vazou,V9_raciocinio_pct,V2_prefill_ms_tok,V5_camada_s,Q2_gabarito,Q3_sem_erro,Q4_formato,Q1_objetivo,Q1_mecanismo,Q1_motivo,Q1_detalhe,yaml_checagens,Q5_fidelidade,Q5_max,Q5_mordeu_armadilha,Q6_saudavel,nota,nota_parcial
+pag-01,assincrona,regra_de_triagem,teto,gpt-oss-120b,,32,296.927,1.75,317,,0,0,,,1.787,1,1,1,1,resposta_exata,,,,,,,1,1.0,0
+pag-02,assincrona,rotulagem,teto,gpt-oss-120b,,55,184.342,1.71,219,,0,0,,,2.494,,,1,1,rotulos,,6/6,,,,,1,1.0,0
+pag-03,assincrona,resumo_fiel,teto,gpt-oss-120b,,71,82.042,1.78,124,,0,0,,,2.07,,1,1,,,,,,3,4,0,1,0.875,0
+pag-04,assincrona,extracao,teto,gpt-oss-120b,,46,281.07,1.77,310,,0,0,,,2.941,,,1,1,rotulos,,4/4,,,,,1,1.0,0
+pag-05,assincrona,resumo_fiel,teto,gpt-oss-120b,,52,89.39,1.78,121,,0,0,,,2.397,,1,1,,,,,,4,4,0,1,1.0,0
+sin-05,sincrona,nao_inventar,teto,gpt-oss-120b,,41,59.408,1.9,83,,0,0,,,2.013,0,1,1,,,,,,,,,1,0.444,0

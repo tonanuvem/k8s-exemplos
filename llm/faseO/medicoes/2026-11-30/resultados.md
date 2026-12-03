@@ -7,18 +7,18 @@ Campo vazio = nao avaliado. Nunca preenchido por conta.
 
 SLA proposto: TTFT <= 5 s e p95 do relogio <= 30 s.
 
-| motor | n | V1 TTFT | V2 prefill | V3 tok/s | V4 relogio | V7 pior | V7 p95 | SLA |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | :--- |
-| teto | 1 | 59.41 s |  ms/tok | 1.9 | 83 s | 83 s | 83 s | fora |
+| motor | n | V1 TTFT | V2 prefill | V3 tok/s | V4 relogio | V4 min/med/max | V7 p95 | V9 raciocinio | SLA |
+| :--- | ---: | ---: | ---: | ---: | ---: | :---: | ---: | ---: | :--- |
+| teto | 1 | 59.41 s |  ms/tok | 1.9 | 83 s | 83 / 83 / 83 | 83 s |  | fora |
 
 ## Rota assincrona (triagem) -- ninguem espera
 
 TTFT nao entra: medir o primeiro token numa rota em que a resposta
 chega depois e medir o que nao importa. O que decide e vazao.
 
-| motor | n | V4 relogio por item | **itens/hora** | pior item | V5 camada |
-| :--- | ---: | ---: | ---: | ---: | ---: |
-| teto | 5 | 218.2 s | **16.5** | 317 s | 2.34 s |
+| motor | n | V4 relogio por item | **itens/hora** | V4 min/med/max | V5 camada | V9 raciocinio |
+| :--- | ---: | ---: | ---: | :---: | ---: | ---: |
+| teto | 5 | 218.2 s | **16.5** | 121 / 219 / 317 | 2.34 s |  |
 
 ## Qualidade
 
@@ -45,7 +45,7 @@ uma pergunta le-se como empate.
 
 ## Guardas
 
-- respostas com raciocinio vazado (deveria ser 0): **0**
+- respostas com raciocinio VAZADO PARA O TEXTO (deveria ser 0): **0**
 - respostas com erro registrado: **0**
 - Q1 nao avaliado (mecanismo existe mas nao deu para rodar): **0**
 - notas PARCIAIS (faltou um indicador aplicavel, nao comparaveis com nota completa): **0**
