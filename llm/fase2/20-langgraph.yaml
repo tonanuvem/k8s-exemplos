@@ -48,6 +48,44 @@ data:
     # mandou em delta.model_extra, sem mapeamento no meio.
     cliente = AsyncOpenAI(base_url=BASE_URL, api_key="nao-usada")
 
+    # MOTOR NO CORPO DO PEDIDO
+    #
+    # Ate 02/12 o destino era fixo em MOTOR_BASE_URL, lido do ambiente no
+    # start, e por isso cada motor precisou de um LangGraph proprio -- cinco
+    # pods identicos. O n8n herdou o problema: os fluxos chamam
+    # langgraph-rapido e langgraph-esperto por URL FIXA, e os quatro motores
+    # medidos depois (4b, 14b, 20b, teto, rag) simplesmente nao existem para
+    # ele.
+    #
+    # A razao de nao mexer nisso era comparabilidade das medicoes anteriores.
+    # ELA CAIU: o instrumento ja mudou em 30/11 (a captura de raciocinio
+    # obrigou a trocar o cliente HTTP) e as seis baterias foram reavaliadas
+    # depois -- mexeu em um numero.
+    #
+    # COMPATIBILIDADE: sem "motor" no corpo, o comportamento e IDENTICO ao de
+    # hoje. Nenhum caminho ja medido muda.
+    MOTORES = {
+        "rapido":   ("http://motor-rapido:8080/v1",  "qwen3-1.7b"),
+        "quatro":   ("http://motor-4b:8080/v1",      "qwen3-4b"),
+        "esperto":  ("http://motor-esperto:8080/v1", "qwen3-30b-a3b"),
+        "quatorze": ("http://motor-14b:8080/v1",     "qwen3-14b"),
+        "vinte":    ("http://motor-20b:8080/v1",     "gpt-oss-20b"),
+        "teto":     ("http://motor-teto:8080/v1",    "gpt-oss-120b"),
+    }
+    _clientes = {}
+
+    def motor_de(nome):
+        """(cliente, modelo) para o motor pedido, ou o do ambiente."""
+        if not nome:
+            return cliente, MODELO
+        if nome not in MOTORES:
+            raise ValueError("motor desconhecido: %s (tenho %s)"
+                             % (nome, ", ".join(sorted(MOTORES))))
+        url, modelo = MOTORES[nome]
+        if nome not in _clientes:
+            _clientes[nome] = AsyncOpenAI(base_url=url, api_key="nao-usada")
+        return _clientes[nome], modelo
+
     # PENSAR = "true" mantem o raciocinio ligado (respostas melhores);
     # "false" desliga, e e assim que se MEDE. Vale para modelo hibrido
     # (Qwen3), que respeita enable_thinking no template. O gpt-oss IGNORA
@@ -64,6 +102,8 @@ data:
 
     class Estado(TypedDict, total=False):
         prompt: str
+        motor: str
+        modelo: str
         rota: str
         resposta: str
         raciocinio: str
@@ -91,8 +131,9 @@ data:
         opcoes = {}
         if ESFORCO:
             opcoes["reasoning_effort"] = ESFORCO
-        fluxo = await cliente.chat.completions.create(
-            model=MODELO, temperature=0,
+        _cli, _mod = motor_de(estado.get("motor"))
+        fluxo = await _cli.chat.completions.create(
+            model=_mod, temperature=0,
             messages=[{"role": "user", "content": estado["prompt"]}],
             stream=True,
             # include_usage conserta o V2 (prefill ms/token), que ficou VAZIO
@@ -131,6 +172,10 @@ data:
         n_resp = len(resposta)
         n = n_resp + n_rac
         prontos = {
+            # Qual motor de fato respondeu. Sem isto, um pedido com o motor no
+            # corpo gravaria o modelo do ambiente -- e a medicao sairia com o
+            # nome errado sem nenhum aviso.
+            "modelo": _mod,
             "resposta": "".join(resposta),
             "raciocinio": "".join(raciocinio),
             "ttft_s": round(ttft or 0.0, 3),
@@ -158,14 +203,17 @@ data:
 
     class Pedido(BaseModel):
         prompt: str
+        motor: str = ""
 
     @api.get("/health")
     def health():
-        return {"ok": True, "motor": BASE_URL, "modelo": MODELO}
+        return {"ok": True, "motor": BASE_URL, "modelo": MODELO,
+                "motores": sorted(MOTORES)}
 
     @api.post("/run")
     async def run(pedido: Pedido):
-        return await grafo.ainvoke({"prompt": pedido.prompt})
+        return await grafo.ainvoke({"prompt": pedido.prompt,
+                                    "motor": pedido.motor})
 ---
 apiVersion: apps/v1
 kind: Deployment
