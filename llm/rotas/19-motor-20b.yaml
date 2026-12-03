@@ -82,7 +82,7 @@ spec:
               fi
               echo "baixando no no local (atual: $ATUAL de $ESPERADO)..."
               curl -fsSL -C - -o "$A" \
-                https://huggingface.co/Qwen/Qwen3-14B-GGUF/resolve/main/gpt-oss-20b-MXFP4.gguf
+                https://huggingface.co/ggml-org/gpt-oss-20b-GGUF/resolve/main/gpt-oss-20b-MXFP4.gguf
               FINAL=$(stat -c %s "$A")
               test "$FINAL" = "$ESPERADO" || { echo "tamanho errado: $FINAL"; exit 1; }
               echo "ok: $FINAL bytes"
