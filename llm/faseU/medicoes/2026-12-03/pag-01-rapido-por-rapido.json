@@ -1,0 +1,16 @@
+{
+ "pergunta_id": "pag-01",
+ "motor_avaliado": "rapido",
+ "juiz": "rapido",
+ "criterios_total": 3,
+ "gabarito_ok": 1,
+ "juiz_ok": 2,
+ "juiz_leu": [
+  true,
+  false,
+  true
+ ],
+ "autoavaliacao": true,
+ "relogio_s": 8.0,
+ "resposta_juiz": "[true, false, true]"
+}
