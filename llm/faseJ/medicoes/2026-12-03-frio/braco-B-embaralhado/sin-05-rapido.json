@@ -1,0 +1,41 @@
+{
+  "fase": "I",
+  "pergunta_id": "sin-05",
+  "rota": "sincrona",
+  "anexo": null,
+  "motor": "rapido",
+  "modelo": "Qwen3-1.7B",
+  "topologia": "replicas, 1 no cada",
+  "resposta": "O prazo de devolução da Loja Aurora é de 14 dias após a recepção do produto.",
+  "raciocinio": "",
+  "rota_classificador": "simples",
+  "recursos": {
+    "amostras": 28,
+    "pico": {
+      "motor-4b-84556ff98-7gwr2": {
+        "cpu_m": 1013,
+        "mem_mi": 4301
+      },
+      "motor-rapido-7bc78cfd6b-cvrgm": {
+        "cpu_m": 433,
+        "mem_mi": 2743
+      },
+      "langgraph-rapido-749d6cd8d9-mndrw": {
+        "cpu_m": 3,
+        "mem_mi": 105
+      }
+    }
+  },
+  "prompt_tokens": 48,
+  "completion_tokens": 26,
+  "cached_tokens": 0,
+  "ttfa_s": 1.532,
+  "ttft_s": 1.532,
+  "tps": 7.98,
+  "tokens": 25,
+  "tokens_raciocinio": 0,
+  "relogio_s": 6,
+  "iniciado_em": "2026-12-03T13:47:37+00:00",
+  "erro": null,
+  "erro_detalhe": null
+}

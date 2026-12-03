@@ -1,0 +1,41 @@
+{
+  "fase": "I",
+  "pergunta_id": "pag-05",
+  "rota": "assincrona",
+  "anexo": "anexos/email-recebido.md",
+  "motor": "rapido",
+  "modelo": "Qwen3-1.7B",
+  "topologia": "replicas, 1 no cada",
+  "resposta": "A cliente pede:  \n1. Cancelamento da cobrança duplicada antes do fechamento da fatura de dezembro;  \n2. Estorno dos R$ 179,70 já debitados;  \n3. Confirmação por escrito de que a duplicidade não se repetirá.  \n4. Acesso ao extrato bancário para comprovação das linhas destacadas.",
+  "raciocinio": "",
+  "rota_classificador": "complexo",
+  "recursos": {
+    "amostras": 117,
+    "pico": {
+      "motor-rapido-7bc78cfd6b-xwztn": {
+        "cpu_m": 1970,
+        "mem_mi": 2672
+      },
+      "langgraph-rapido-749d6cd8d9-mndrw": {
+        "cpu_m": 5,
+        "mem_mi": 105
+      },
+      "n8n-76ff98f699-t9d96": {
+        "cpu_m": 5,
+        "mem_mi": 342
+      }
+    }
+  },
+  "prompt_tokens": 680,
+  "completion_tokens": 88,
+  "cached_tokens": 0,
+  "ttfa_s": 21.098,
+  "ttft_s": 21.098,
+  "tps": 6.71,
+  "tokens": 87,
+  "tokens_raciocinio": 0,
+  "relogio_s": 37,
+  "iniciado_em": "2026-12-03T13:48:46+00:00",
+  "erro": null,
+  "erro_detalhe": null
+}

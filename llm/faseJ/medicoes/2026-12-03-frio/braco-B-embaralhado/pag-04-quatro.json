@@ -1,0 +1,41 @@
+{
+  "fase": "I",
+  "pergunta_id": "pag-04",
+  "rota": "assincrona",
+  "anexo": "anexos/email-recebido.md",
+  "motor": "quatro",
+  "modelo": "Qwen3-4B",
+  "topologia": "1 no",
+  "resposta": "{\n  \"protocolo\": \"90233\",\n  \"valor_cobrado_a_mais\": \"179,70\",\n  \"quer_cancelar\": false,\n  \"canal_preferido\": \"e-mail\"\n}",
+  "raciocinio": "",
+  "rota_classificador": "complexo",
+  "recursos": {
+    "amostras": 234,
+    "pico": {
+      "motor-4b-84556ff98-7gwr2": {
+        "cpu_m": 1958,
+        "mem_mi": 4147
+      },
+      "n8n-76ff98f699-t9d96": {
+        "cpu_m": 4,
+        "mem_mi": 341
+      },
+      "langgraph-4b-6fd5f5ccc7-njmxn": {
+        "cpu_m": 3,
+        "mem_mi": 102
+      }
+    }
+  },
+  "prompt_tokens": 703,
+  "completion_tokens": 53,
+  "cached_tokens": 0,
+  "ttfa_s": 57.671,
+  "ttft_s": 57.671,
+  "tps": 2.85,
+  "tokens": 52,
+  "tokens_raciocinio": 0,
+  "relogio_s": 79,
+  "iniciado_em": "2026-12-03T13:41:03+00:00",
+  "erro": null,
+  "erro_detalhe": null
+}

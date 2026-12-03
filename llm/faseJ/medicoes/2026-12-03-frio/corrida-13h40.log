@@ -1,0 +1,67 @@
+
+######## esfriando: motor-rapido e motor-4b a zero -- 2026-12-03T13:40:18Z
+deployment.apps/motor-rapido scaled
+deployment.apps/motor-4b scaled
+  pods de rapido/4b restantes: 0
+deployment.apps/motor-rapido scaled
+deployment.apps/motor-4b scaled
+
+######## motores no ar com cache VAZIO -- 2026-12-03T13:40:55Z
+motor-4b-84556ff98-7gwr2             1/1     Running   0          31s     10.42.0.2   node4   <none>           <none>
+motor-rapido-7bc78cfd6b-cvrgm        1/1     Running   0          31s     10.36.0.1   node2   <none>           <none>
+motor-rapido-7bc78cfd6b-xwztn        1/1     Running   0          31s     10.39.0.1   node3   <none>           <none>
+
+######## BRACO B -- cache frio + EMBARALHADO (a Fase J de verdade) -- 2026-12-03T13:40:55Z
+bateria montada: 20 itens  (ordem: embaralhada)
+aquecendo quatro (paginar o modelo do EBS)...
+  [?/?] pag-04     quatro   ttft=57.671 tps=2.85 relogio=79s 
+  [?/?] pag-02     quatro   ttft=68.241 tps=2.74 relogio=96s 
+  [?/?] sin-03     quatro   ttft=3.554 tps=3.44 relogio=15s 
+  [?/?] sin-01     quatro   ttft=3.808 tps=1.82 relogio=7s 
+  [?/?] sin-05     quatro   ttft=3.917 tps=3.5 relogio=25s 
+  [?/?] pag-03     quatro   ttft=5.915 tps=2.75 relogio=23s 
+aquecendo rapido (paginar o modelo do EBS)...
+  [?/?] pag-04     rapido   ttft=22.148 tps=6.44 relogio=33s 
+  [?/?] pag-03     rapido   ttft=25.028 tps=6.3 relogio=35s 
+  [?/?] pag-01     quatro   ttft=7.696 tps=2.78 relogio=26s 
+  [?/?] pag-05     quatro   ttft=5.362 tps=2.87 relogio=28s 
+  [?/?] sin-04     rapido   ttft=2.01 tps=5.45 relogio=5s 
+  [?/?] sin-03     rapido   ttft=1.344 tps=7.83 relogio=8s 
+  [?/?] sin-02     quatro   ttft=3.494 tps=2.67 relogio=8s 
+  [?/?] sin-05     rapido   ttft=1.532 tps=7.98 relogio=6s 
+  [?/?] pag-02     rapido   ttft=25.834 tps=6.35 relogio=43s 
+  [?/?] sin-02     rapido   ttft=1.414 tps=6.2 relogio=5s 
+  [?/?] pag-01     rapido   ttft=3.04 tps=6.39 relogio=14s 
+  [?/?] pag-05     rapido   ttft=21.098 tps=6.71 relogio=37s 
+  [?/?] sin-04     quatro   ttft=5.005 tps=2.35 relogio=9s 
+  [?/?] sin-01     rapido   ttft=1.529 tps=4.23 relogio=5s 
+
+pronto. 20 itens em /home/ec2-user/resultados-fase-J-frio
+agora: python3 ./avaliar.py --resultados /home/ec2-user/resultados-fase-J-frio
+
+######## braco B medido -- 2026-12-03T13:49:37Z
+
+######## esfriando: motor-rapido e motor-4b a zero -- 2026-12-03T13:49:37Z
+deployment.apps/motor-rapido scaled
+deployment.apps/motor-4b scaled
+  pods de rapido/4b restantes: 0
+deployment.apps/motor-rapido scaled
+deployment.apps/motor-4b scaled
+
+######## motores no ar com cache VAZIO -- 2026-12-03T13:50:13Z
+motor-4b-84556ff98-sxwjj             1/1     Running   0          31s     10.42.0.2   node4   <none>           <none>
+motor-rapido-7bc78cfd6b-6lzkv        1/1     Running   0          31s     10.36.0.1   node2   <none>           <none>
+motor-rapido-7bc78cfd6b-vbjcl        1/1     Running   0          31s     10.39.0.1   node3   <none>           <none>
+
+######## BRACO A -- cache frio + AGRUPADO (linha de base da mesma sessao) -- 2026-12-03T13:50:13Z
+bateria montada: 20 itens  (ordem: agrupada por anexo)
+aquecendo quatro (paginar o modelo do EBS)...
+  [?/?] sin-01     quatro   ttft=3.797 tps=1.82 relogio=7s 
+  [?/?] sin-02     quatro   ttft=3.449 tps=2.55 relogio=8s 
+  [?/?] sin-03     quatro   ttft=3.444 tps=3.4 relogio=15s 
+  [?/?] sin-04     quatro   ttft=5.03 tps=2.41 relogio=9s 
+  [?/?] sin-05     quatro   ttft=3.92 tps=3.49 relogio=25s 
+  [?/?] pag-01     quatro   ttft=65.371 tps=2.77 relogio=83s 
+  [?/?] pag-02     quatro   ttft=9.358 tps=2.72 relogio=38s 
+  [?/?] pag-03     quatro   ttft=5.876 tps=2.79 relogio=28s 
+  [?/?] pag-04     quatro   ttft=57.656 tps=2.84 relogio=79s 

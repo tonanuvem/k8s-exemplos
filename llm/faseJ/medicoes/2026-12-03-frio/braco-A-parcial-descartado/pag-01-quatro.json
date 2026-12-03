@@ -1,0 +1,41 @@
+{
+  "fase": "I",
+  "pergunta_id": "pag-01",
+  "rota": "assincrona",
+  "anexo": "anexos/comentarios-rede.md",
+  "motor": "quatro",
+  "modelo": "Qwen3-4B",
+  "topologia": "1 no",
+  "resposta": "O comentário de @jmorais_adv entra no fluxo jurídico hoje porque menciona vazamento de dados pessoais de terceiros, o que é tratado com prioridade independentemente do tom.",
+  "raciocinio": "",
+  "rota_classificador": "complexo",
+  "recursos": {
+    "amostras": 251,
+    "pico": {
+      "motor-4b-84556ff98-sxwjj": {
+        "cpu_m": 1956,
+        "mem_mi": 4200
+      },
+      "langgraph-4b-6fd5f5ccc7-njmxn": {
+        "cpu_m": 3,
+        "mem_mi": 102
+      },
+      "n8n-76ff98f699-t9d96": {
+        "cpu_m": 3,
+        "mem_mi": 342
+      }
+    }
+  },
+  "prompt_tokens": 790,
+  "completion_tokens": 44,
+  "cached_tokens": 0,
+  "ttfa_s": 65.371,
+  "ttft_s": 65.371,
+  "tps": 2.77,
+  "tokens": 43,
+  "tokens_raciocinio": 0,
+  "relogio_s": 83,
+  "iniciado_em": "2026-12-03T13:51:26+00:00",
+  "erro": null,
+  "erro_detalhe": null
+}

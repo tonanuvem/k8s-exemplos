@@ -1,0 +1,41 @@
+{
+  "fase": "I",
+  "pergunta_id": "sin-03",
+  "rota": "sincrona",
+  "anexo": null,
+  "motor": "quatro",
+  "modelo": "Qwen3-4B",
+  "topologia": "1 no",
+  "resposta": "HTTPS é o protocolo seguro usado para acessar o internet, garantindo a confidencialidade e a integridade das comunicações.",
+  "raciocinio": "",
+  "rota_classificador": "simples",
+  "recursos": {
+    "amostras": 42,
+    "pico": {
+      "motor-4b-84556ff98-sxwjj": {
+        "cpu_m": 1130,
+        "mem_mi": 4084
+      },
+      "langgraph-4b-6fd5f5ccc7-njmxn": {
+        "cpu_m": 3,
+        "mem_mi": 102
+      },
+      "n8n-76ff98f699-t9d96": {
+        "cpu_m": 3,
+        "mem_mi": 342
+      }
+    }
+  },
+  "prompt_tokens": 35,
+  "completion_tokens": 31,
+  "cached_tokens": 0,
+  "ttfa_s": 3.444,
+  "ttft_s": 3.444,
+  "tps": 3.4,
+  "tokens": 30,
+  "tokens_raciocinio": 0,
+  "relogio_s": 15,
+  "iniciado_em": "2026-12-03T13:50:37+00:00",
+  "erro": null,
+  "erro_detalhe": null
+}
