@@ -31,12 +31,20 @@ fase() {
   fi
 }
 pronto() {  # $1 = deploy, $2 = tentativas de 10 s
+  # Compara readyReplicas com o DESEJADO, nao com "1".
+  #
+  # A primeira versao testava == "1" e, no motor-rapido, que tem DUAS
+  # replicas, readyReplicas vale 2 -- a comparacao nunca casava. A fila
+  # esperou 15 minutos e declarou falha num deployment que estava 2/2
+  # Running. Custou um quarto de hora de lab por um "1" escrito a mao.
   i=0
   while [ "$i" -lt "${2:-60}" ]; do
-    [ "$(kubectl -n llm get deploy "$1" -o jsonpath='{.status.readyReplicas}' 2>/dev/null)" = "1" ] && return 0
+    quer=$(kubectl -n llm get deploy "$1" -o jsonpath='{.spec.replicas}' 2>/dev/null)
+    tem=$(kubectl -n llm get deploy "$1" -o jsonpath='{.status.readyReplicas}' 2>/dev/null)
+    [ -n "$quer" ] && [ "$tem" = "$quer" ] && return 0
     i=$((i + 1)); sleep 10
   done
-  echo "  $1 nao ficou pronto"; return 1
+  echo "  $1 nao ficou pronto ($tem de $quer prontas)"; return 1
 }
 
 # ---------------------------------------------------------------- 1
